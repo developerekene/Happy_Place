@@ -1,0 +1,47 @@
+package com.devekene.happyplace.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+
+@Database(
+    entities = [
+        UserProfileEntity::class,
+        SelfFocusEntryEntity::class,
+        AnonymousSubProgressEntity::class,
+        MasterDirectiveEntity::class,
+        EncryptedMessageEntity::class,
+        MemoryTagEntity::class,
+        AppNotificationEntity::class
+    ],
+    version = 2,
+    exportSchema = false
+)
+abstract class HappyPlaceDatabase : RoomDatabase() {
+    abstract fun userProfileDao(): UserProfileDao
+    abstract fun selfFocusDao(): SelfFocusDao
+    abstract fun anonymousSubProgressDao(): AnonymousSubProgressDao
+    abstract fun masterDirectiveDao(): MasterDirectiveDao
+    abstract fun encryptedMessageDao(): EncryptedMessageDao
+    abstract fun memoryTagDao(): MemoryTagDao
+    abstract fun notificationDao(): AppNotificationDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: HappyPlaceDatabase? = null
+
+        fun getInstance(context: Context): HappyPlaceDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    HappyPlaceDatabase::class.java,
+                    "happy_place_vault.db"
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
+            }
+        }
+    }
+}

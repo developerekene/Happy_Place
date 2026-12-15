@@ -1,0 +1,38 @@
+<resources>
+    <string name="app_name">Happy Place</string>
+    <string name="app_tagline">18+ BDSM Master–Submissive Sanctuary</string>
+    <string name="splash_initializing">Verifying encrypted BDSM sanctuary…</string>
+
+    <!-- Agreement Screen (One-Time) -->
+    <string name="agreement_title">18+ BDSM Disclosure Agreement</string>
+    <string name="agreement_subtitle">Review and sign this Master–Submissive disclosure agreement once, and download a signed PDF copy to your phone.</string>
+    <string name="agreement_doc_1_title">1. 18+ BDSM &amp; Master–Submissive Disclosure</string>
+    <string name="agreement_doc_1_body">Happy Place is explicitly an adult-only (18+) BDSM application where consenting submissives access their Dom as Master, focus on their personal wants, desires, kinks, and development, and uphold explicit, ongoing, and revocable consent.</string>
+    <string name="agreement_doc_2_title">2. Safety, SSC/RACK &amp; Aftercare Pact</string>
+    <string name="agreement_doc_2_body">All BDSM protocols, exploration, and communication follow Safe, Sane, and Consensual (SSC) and Risk-Aware Consensual Kink (RACK) principles. Hard limits and aftercare check-ins are respected at all times.</string>
+    <string name="agreement_doc_3_title">3. Strict Anonymity &amp; Progress-Only Privacy</string>
+    <string name="agreement_doc_3_body">Other submissives can never view your personal profile, photo, or identity—only anonymized progress milestones. Sharing screenshots, identities, or private Master conversations off-platform is strictly prohibited.</string>
+    <string name="agreement_signature_label">Draw Your Digital Signature Below</string>
+    <string name="agreement_initials_label">Legal Initials</string>
+    <string name="agreement_clear_signature">Clear Signature</string>
+    <string name="agreement_sign_cta">Sign, Seal &amp; Continue to Login</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_finish">Continue to Agreement</string>
+
+    <!-- Login, Sign Up & Forgot Password -->
+    <string name="signup_title">Create Your Account</string>
+    <string name="signup_subtitle">Sign up quickly with email and password or Google. Add your profile, kinks, and preferences anytime after signing in.</string>
+    <string name="login_title">Sign In to Happy Place</string>
+    <string name="login_subtitle">Enter your credentials or unlock with biometrics to access your private sanctuary.</string>
+    <string name="login_unlock_cta">Sign In</string>
+
+    <!-- Bottom Tabs -->
+    <string name="tab_dashboard">Home</string>
+    <string name="tab_profile">Profile</string>
+    <string name="tab_notifications">Alerts</string>
+    <string name="tab_settings">Settings</string>
+</resources>

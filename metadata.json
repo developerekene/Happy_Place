@@ -1,0 +1,6 @@
+{
+  "name": "Happy Place",
+  "description": "An 18+ verified community app featuring signed consent agreements, ID verification, biometric authentication, encrypted chat, and location-tagged memories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
