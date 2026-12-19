@@ -88,7 +88,7 @@ fun NotificationsTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Sanctuary Alerts",
+                        text = "Alerts",
                         style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -107,7 +107,7 @@ fun NotificationsTab(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ALL" to "All", "SECURITY" to "Security", "COMMUNITY" to "Community", "MEMORY" to "Memories").forEach { (key, label) ->
+                    listOf("ALL" to "All", "SECURITY" to "Account", "COMMUNITY" to "Updates", "MEMORY" to "Memories").forEach { (key, label) ->
                         FilterChip(
                             selected = selectedFilter == key,
                             onClick = { selectedFilter = key },

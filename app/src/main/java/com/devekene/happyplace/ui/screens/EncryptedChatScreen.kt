@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -47,16 +46,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devekene.happyplace.data.local.DecryptedMessage
 import com.devekene.happyplace.ui.components.VelvetAtmosphericBackground
-import com.devekene.happyplace.ui.theme.ChampagneGold
-import com.devekene.happyplace.ui.theme.ObsidianPlum
-import com.devekene.happyplace.ui.theme.RoseGoldContainer
-import com.devekene.happyplace.ui.theme.RoseGoldPrimary
-import com.devekene.happyplace.ui.theme.VelvetOutline
-import com.devekene.happyplace.ui.theme.VelvetSurface
-import com.devekene.happyplace.ui.theme.VelvetSurfaceElevated
+import com.devekene.happyplace.ui.theme.BloodRedContainer
+import com.devekene.happyplace.ui.theme.BloodRedPrimary
+import com.devekene.happyplace.ui.theme.HairlineOutline
+import com.devekene.happyplace.ui.theme.InkCharcoal
+import com.devekene.happyplace.ui.theme.InkMuted
+import com.devekene.happyplace.ui.theme.PureWhite
+import com.devekene.happyplace.ui.theme.SoftBlushSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,13 +73,12 @@ fun EncryptedChatScreen(
     BackHandler(onBack = onBack)
 
     var draft by remember { mutableStateOf("") }
-    var showCipherPreview by remember { mutableStateOf(false) }
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    val quickSafetyPrompts = listOf(
-        "Check-in: Feeling grounded & safe",
-        "Consent & boundaries reminder",
-        "Aftercare check-in"
+    val quickPrompts = listOf(
+        "Checking in, Master",
+        "I completed my daily protocol",
+        "Requesting aftercare check-in"
     )
 
     VelvetAtmosphericBackground(
@@ -92,7 +91,7 @@ fun EncryptedChatScreen(
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = VelvetSurface.copy(alpha = 0.95f)
+                        containerColor = PureWhite
                     ),
                     navigationIcon = {
                         IconButton(
@@ -101,7 +100,8 @@ fun EncryptedChatScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back to Dashboard"
+                                contentDescription = "Back",
+                                tint = InkCharcoal
                             )
                         }
                     },
@@ -110,7 +110,8 @@ fun EncryptedChatScreen(
                             Text(
                                 text = threadTitle,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = InkCharcoal,
+                                fontWeight = FontWeight.Bold
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -119,27 +120,15 @@ fun EncryptedChatScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Lock,
                                     contentDescription = null,
-                                    tint = ChampagneGold,
+                                    tint = BloodRedPrimary,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
-                                    text = if (isGroup) "AES-256-GCM Private Circle" else "AES-256-GCM Direct Vault",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ChampagneGold
+                                    text = if (isGroup) "Private conversation" else "Private chat with Master",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BloodRedPrimary
                                 )
                             }
-                        }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = { showCipherPreview = !showCipherPreview },
-                            modifier = Modifier.testTag("chat_toggle_cipher_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Visibility,
-                                contentDescription = "Inspect encrypted ciphertext",
-                                tint = if (showCipherPreview) RoseGoldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 )
@@ -166,10 +155,10 @@ fun EncryptedChatScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = if (msg.isFromMe) RoseGoldContainer else VelvetSurfaceElevated,
+                                color = if (msg.isFromMe) BloodRedContainer else SoftBlushSurface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (msg.isFromMe) RoseGoldPrimary.copy(alpha = 0.45f) else VelvetOutline
+                                    if (msg.isFromMe) BloodRedPrimary.copy(alpha = 0.4f) else HairlineOutline
                                 ),
                                 modifier = Modifier.widthIn(max = 310.dp)
                             ) {
@@ -181,25 +170,19 @@ fun EncryptedChatScreen(
                                         Text(
                                             text = msg.senderHandle,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = ChampagneGold
+                                            color = BloodRedPrimary,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                     Text(
                                         text = msg.plainText,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = InkCharcoal
                                     )
-                                    if (showCipherPreview) {
-                                        Text(
-                                            text = "AES-GCM: ${msg.cipherPreview}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = ChampagneGold.copy(alpha = 0.85f)
-                                        )
-                                    }
                                     Text(
                                         text = timeFormatter.format(Date(msg.timestamp)),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = InkMuted
                                     )
                                 }
                             }
@@ -211,7 +194,7 @@ fun EncryptedChatScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(quickSafetyPrompts) { prompt ->
+                    items(quickPrompts) { prompt ->
                         SuggestionChip(
                             onClick = { draft = prompt },
                             label = { Text(prompt, style = MaterialTheme.typography.labelMedium) }
@@ -228,11 +211,13 @@ fun EncryptedChatScreen(
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        placeholder = { Text("Send AES-256 encrypted message…") },
+                        placeholder = { Text("Write a message to Master…") },
                         maxLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = RoseGoldPrimary,
-                            unfocusedBorderColor = VelvetOutline
+                            focusedBorderColor = BloodRedPrimary,
+                            unfocusedBorderColor = HairlineOutline,
+                            focusedContainerColor = PureWhite,
+                            unfocusedContainerColor = PureWhite
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -248,8 +233,8 @@ fun EncryptedChatScreen(
                         },
                         enabled = draft.isNotBlank(),
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = RoseGoldPrimary,
-                            contentColor = ObsidianPlum
+                            containerColor = BloodRedPrimary,
+                            contentColor = PureWhite
                         ),
                         modifier = Modifier
                             .size(50.dp)
@@ -257,7 +242,7 @@ fun EncryptedChatScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send encrypted message"
+                            contentDescription = "Send message"
                         )
                     }
                 }

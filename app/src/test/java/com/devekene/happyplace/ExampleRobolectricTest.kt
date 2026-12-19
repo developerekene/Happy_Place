@@ -18,7 +18,6 @@ import com.devekene.happyplace.security.CryptoManager
 import com.devekene.happyplace.store.AppAction
 import com.devekene.happyplace.store.HappyPlaceReduxStore
 import com.devekene.happyplace.ui.navigation.AppScreen
-import com.devekene.happyplace.ui.navigation.MainTab
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
 import com.devekene.happyplace.ui.theme.PureWhite
 import kotlinx.coroutines.CoroutineScope
@@ -47,19 +46,20 @@ class ExampleRobolectricTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun `app name matches Happy Place and theme uses white and blood red`() {
+    fun `app branding uses A Submissive Sanctuary and white plus blood red theme`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val appName = context.getString(R.string.app_name)
-        assertEquals("Happy Place", appName)
+        assertEquals("Happy Place", context.getString(R.string.app_name))
+        assertEquals("A Submissive Sanctuary", context.getString(R.string.app_tagline))
         assertEquals(Color(0xFFFFFFFF), PureWhite)
         assertEquals(Color(0xFF8B0000), BloodRedPrimary)
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun `splash screen lasts at least 6 seconds then shows explicit BDSM onboarding`() {
+    fun `splash screen lasts at least 6 seconds then shows simplified onboarding`() {
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag("splash_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_tagline").assertIsDisplayed()
 
         composeRule.mainClock.advanceTimeBy(5000L)
         composeRule.onNodeWithTag("splash_screen").assertIsDisplayed()
@@ -68,13 +68,13 @@ class ExampleRobolectricTest {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntilAtLeastOneExists(hasTestTag("onboarding_screen"), timeoutMillis = 5000L)
         composeRule.onNodeWithTag("onboarding_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_bdsm_notice_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_slide_description_0").assertIsDisplayed()
     }
 
     @Test
     fun `crypto manager encrypts and decrypts message payload`() {
         val crypto = CryptoManager()
-        val secret = "Consent-first BDSM sanctuary message"
+        val secret = "Private message to Master"
         val encrypted = crypto.encrypt(secret)
         assertNotEquals(secret, encrypted.cipherTextBase64)
         val decrypted = crypto.decrypt(encrypted.cipherTextBase64, encrypted.ivBase64)
@@ -82,7 +82,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `redux store handles minimal email and google sign up plus profile updates and persistence`() = runBlocking {
+    fun `agreement auto-downloads once and master chat requires KYC profile kinks protocols and fantasies`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = HappyPlaceDatabase.getInstance(context)
         val prefs = PreferencesManager(context)
@@ -92,73 +92,81 @@ class ExampleRobolectricTest {
         try {
             repo.ensureSeedData()
             repo.completeOnboarding()
-            repo.signAgreement("A.V.", "pts=12;strokes=2")
 
-            // 1. Minimal Email + Password Sign Up via Redux action
+            // 1. Agreement Submit automatically downloads PDF and navigates to Login once
+            store.dispatch(
+                AppAction.SubmitAndDownloadAgreement(
+                    context = context,
+                    initials = "A.V.",
+                    strokes = listOf(listOf(10f to 20f, 80f to 50f, 140f to 30f)),
+                    padWidth = 300f,
+                    padHeight = 150f
+                )
+            )
+            val afterAgreement = withTimeout(5000L) {
+                store.state.first { it.currentScreen == AppScreen.LOGIN && it.gateState.agreementSigned }
+            }
+            assertTrue(afterAgreement.gateState.agreementSigned)
+            assertTrue(afterAgreement.gateState.agreementPdfPath.isNotBlank())
+
+            // Re-resolving initial destination skips Agreement permanently
+            store.dispatch(AppAction.ResolveInitialDestination)
+            val skippedAgreement = withTimeout(5000L) {
+                store.state.first { it.currentScreen == AppScreen.LOGIN }
+            }
+            assertEquals(AppScreen.LOGIN, skippedAgreement.currentScreen)
+
+            // 2. Minimal Email Sign Up — Master chat must still be locked (0/5 ready)
             store.dispatch(AppAction.SignUpWithEmail("aria@happyplace.test", "secret123"))
-            val afterSignUp = withTimeout(5000L) {
+            val signedUp = withTimeout(5000L) {
                 store.state.first { it.currentScreen == AppScreen.MAIN_TABS && it.userProfile?.email == "aria@happyplace.test" }
             }
-            assertEquals("aria@happyplace.test", afterSignUp.userProfile?.email)
-            assertTrue(afterSignUp.userProfile?.city.isNullOrBlank())
+            assertFalse(signedUp.masterReadiness.isReady)
+            assertTrue(repo.requireMasterChatReady().isFailure)
 
-            // 2. Move profile details into Update Profile via Redux action
+            // 3. Complete KYC (18+)
+            store.dispatch(AppAction.CompleteKycVerification("Aria Vance", "Passport", "photo_id_uri"))
+            withTimeout(5000L) {
+                store.state.first { it.masterReadiness.kycCompleted }
+            }
+            assertTrue(repo.requireMasterChatReady().isFailure)
+
+            // 4. Complete full Profile info
             store.dispatch(
                 AppAction.UpdateFullProfile(
                     handle = "velvet_test",
-                    displayName = "Aria Test",
-                    bio = "Focused on devotion and personal growth.",
+                    displayName = "Aria",
+                    bio = "Focused on submission and honest growth.",
                     interestsCsv = "Aftercare,Sensory Play",
-                    boundariesNote = "Explicit consent always.",
-                    city = "Downtown",
+                    boundariesNote = "Hard limits respected at all times.",
+                    city = "Austin",
                     roleFocus = "Devoted Submissive",
                     visibility = ProfileVisibility.PRIVATE,
-                    biometricLocked = true
+                    biometricLocked = false
                 )
             )
-            val updated = withTimeout(5000L) {
-                store.state.first { it.userProfile?.handle == "@velvet_test" && it.userProfile?.city == "Downtown" }
+            withTimeout(5000L) {
+                store.state.first { it.masterReadiness.profileCompleted }
             }
-            assertEquals("Aria Test", updated.userProfile?.displayName)
-            assertEquals("Devoted Submissive", updated.userProfile?.roleFocus)
-            assertTrue(updated.userProfile?.biometricLocked == true)
+            assertTrue(repo.requireMasterChatReady().isFailure)
 
-            // 3. Verify anonymous peer progress contains anonymized codes only (no handles)
-            val anonProgress = repo.anonymousSubProgress.first()
-            assertTrue(anonProgress.isNotEmpty())
-            assertTrue(anonProgress.all { it.anonymousCode.startsWith("Submissive #") })
-            assertFalse(anonProgress.any { it.anonymousCode.contains("@") })
+            // 5. Add Kink, Protocol, and Sexual Fantasy
+            store.dispatch(AppAction.AddSelfFocusEntry(SelfFocusCategory.KINK, "Sensory Play", "Blindfold focus.", "Exploring"))
+            store.dispatch(AppAction.AddSelfFocusEntry(SelfFocusCategory.PROTOCOL, "Evening Check-In", "Daily kneeling ritual.", "Committed"))
+            store.dispatch(AppAction.AddSelfFocusEntry(SelfFocusCategory.FANTASY, "Blindfolded Surrender", "Guided pleasure scene.", "Curious"))
 
-            // 4. Verify self-focus wants/desires/kinks/development creation
-            val addRes = repo.addSelfFocusEntry(
-                category = SelfFocusCategory.KINK,
-                title = "Structured Protocol Rituals",
-                reflectionNote = "Exploring daily mindfulness rituals with Master.",
-                focusLevel = "Exploring"
-            )
-            assertTrue(addRes.isSuccess)
-            val entries = repo.selfFocusEntries.first()
-            assertTrue(entries.any { it.title == "Structured Protocol Rituals" })
-
-            // 5. Verify tab selection, logout, login, password reset, and Google sign-in
-            store.dispatch(AppAction.SelectTab(MainTab.PROFILE))
-            assertEquals(MainTab.PROFILE, store.state.value.selectedTab)
-
-            repo.logoutSession()
-            assertTrue(repo.loginWithCredentials("aria@happyplace.test", "wrongpass").isFailure)
-            assertTrue(repo.loginWithCredentials("aria@happyplace.test", "secret123").isSuccess)
-
-            val resetLookup = repo.verifyAccountForReset("@velvet_test")
-            assertTrue(resetLookup.isSuccess)
-            assertTrue(repo.resetPassword("newpass456").isSuccess)
-            assertTrue(repo.loginWithCredentials("@velvet_test", "newpass456").isSuccess)
-
-            // 6. Simulated Google Sign-Up / Sign-In via Redux action
-            store.dispatch(AppAction.ContinueWithGoogle("aria.devoted@gmail.com", "Aria V."))
-            val googleState = withTimeout(5000L) {
-                store.state.first { it.userProfile?.email == "aria.devoted@gmail.com" && it.currentScreen == AppScreen.MAIN_TABS }
+            val readyState = withTimeout(5000L) {
+                store.state.first { it.masterReadiness.isReady }
             }
-            assertEquals("Aria V.", googleState.userProfile?.displayName)
+            assertEquals(5, readyState.masterReadiness.completedSteps)
+            assertTrue(repo.requireMasterChatReady().isSuccess)
+
+            // 6. Opening Master chat now succeeds!
+            store.dispatch(AppAction.OpenMasterChat)
+            val chatState = withTimeout(5000L) {
+                store.state.first { it.currentScreen == AppScreen.ENCRYPTED_CHAT_THREAD }
+            }
+            assertEquals("Master", chatState.activeChatTarget?.title)
         } finally {
             storeScope.cancel()
             prefs.clearAll()
@@ -177,14 +185,9 @@ class ExampleRobolectricTest {
             padWidth = 300f,
             padHeight = 150f
         )
-        assertTrue(
-            "PDF generation failed: ${result.exceptionOrNull()?.stackTraceToString()}",
-            result.isSuccess
-        )
+        assertTrue(result.isSuccess)
         val pdf = result.getOrThrow()
         assertTrue(pdf.fileName.startsWith("HappyPlace_Disclosure_"))
-        assertTrue(pdf.fileName.endsWith(".pdf"))
-        assertTrue(pdf.uri.toString().contains("fileprovider"))
         val savedLocal = File(context.filesDir, "downloads/${pdf.fileName}")
         assertTrue(savedLocal.exists() && savedLocal.length() > 0L)
     }

@@ -79,67 +79,27 @@ class HappyPlaceRepository(
                 listOf(
                     MasterDirectiveEntity(
                         id = "dir_checkin",
-                        title = "Daily Devotion & Grounding Check-In",
-                        guidance = "Take 5 quiet minutes to journal your headspace, emotional state, and intention before messaging Master.",
-                        category = "Daily Protocol",
+                        title = "Evening Kneeling & Headspace Check-In",
+                        guidance = "Spend 5 quiet minutes centering your mind, checking in with your body, and setting your intention for your submission.",
+                        category = "Daily Ritual",
                         isAcknowledged = true,
                         isCompleted = false
                     ),
                     MasterDirectiveEntity(
                         id = "dir_wants_list",
-                        title = "Articulate 3 Honest Wants & Desires",
-                        guidance = "Open your Self-Focus studio and add at least three desires or kinks you want to explore consensually.",
+                        title = "Write Down Your Kinks, Protocols & Fantasies",
+                        guidance = "Be completely honest with yourself. Add at least one kink, one protocol, and one sexual fantasy so Master truly understands you.",
                         category = "Self-Discovery",
                         isAcknowledged = false,
                         isCompleted = false
                     ),
                     MasterDirectiveEntity(
                         id = "dir_boundaries",
-                        title = "Review Hard Limits & Aftercare Needs",
-                        guidance = "Confirm your boundaries and preferred aftercare rituals in your private profile so Master always honors them.",
-                        category = "Safety & Consent",
+                        title = "Confirm Your Hard Limits & Aftercare Needs",
+                        guidance = "Write your firm boundaries and what helps you feel cared for afterward in your Profile.",
+                        category = "Consent & Care",
                         isAcknowledged = false,
                         isCompleted = false
-                    )
-                )
-            )
-        }
-
-        if (db.selfFocusDao().count() == 0) {
-            val now = System.currentTimeMillis()
-            db.selfFocusDao().insertAll(
-                listOf(
-                    SelfFocusEntryEntity(
-                        category = SelfFocusCategory.WANT.name,
-                        title = "Clear Daily Structure & Check-Ins",
-                        reflectionNote = "I thrive when I have calm, consistent check-ins and clear expectations from Master.",
-                        focusLevel = "Committed",
-                        isCompleted = false,
-                        createdAt = now - 3600_000L * 4
-                    ),
-                    SelfFocusEntryEntity(
-                        category = SelfFocusCategory.DESIRE.name,
-                        title = "Deepening Mindful Surrender",
-                        reflectionNote = "Practicing letting go of overthinking and expressing what I truly crave without hesitation.",
-                        focusLevel = "Deepening",
-                        isCompleted = false,
-                        createdAt = now - 3600_000L * 3
-                    ),
-                    SelfFocusEntryEntity(
-                        category = SelfFocusCategory.KINK.name,
-                        title = "Sensory Deprivation & Praise Rituals",
-                        reflectionNote = "Curious about blindfold focus exercises paired with structured verbal affirmation and aftercare.",
-                        focusLevel = "Exploring",
-                        isCompleted = false,
-                        createdAt = now - 3600_000L * 2
-                    ),
-                    SelfFocusEntryEntity(
-                        category = SelfFocusCategory.DEVELOPMENT.name,
-                        title = "Honest Boundary & Limit Communication",
-                        reflectionNote = "Speaking clearly about soft limits, hard limits, and emotional needs before and after any session.",
-                        focusLevel = "Committed",
-                        isCompleted = true,
-                        createdAt = now - 3600_000L
                     )
                 )
             )
@@ -152,8 +112,8 @@ class HappyPlaceRepository(
                     AnonymousSubProgressEntity(
                         id = "anon_04",
                         anonymousCode = "Submissive #04",
-                        milestoneTitle = "Completed 14-Day Devotion & Self-Focus Streak",
-                        focusArea = "Personal Development & Protocols",
+                        milestoneTitle = "Completed a 14-day daily protocol streak",
+                        focusArea = "Daily Protocols & Devotion",
                         streakDays = 14,
                         completionPercent = 92,
                         updatedLabel = "Active today"
@@ -161,8 +121,8 @@ class HappyPlaceRepository(
                     AnonymousSubProgressEntity(
                         id = "anon_11",
                         anonymousCode = "Submissive #11",
-                        milestoneTitle = "Mapped 8 Kinks, Desires & Aftercare Needs",
-                        focusArea = "Wants, Desires & Kink Clarity",
+                        milestoneTitle = "Shared kinks, fantasies & aftercare plan",
+                        focusArea = "Kinks & Fantasies",
                         streakDays = 9,
                         completionPercent = 81,
                         updatedLabel = "Updated 2h ago"
@@ -170,8 +130,8 @@ class HappyPlaceRepository(
                     AnonymousSubProgressEntity(
                         id = "anon_19",
                         anonymousCode = "Submissive #19",
-                        milestoneTitle = "Reached Level 3 Consistency Milestone",
-                        focusArea = "Mindful Submission & Boundaries",
+                        milestoneTitle = "21 days of honest headspace check-ins",
+                        focusArea = "Mindful Submission",
                         streakDays = 21,
                         completionPercent = 96,
                         updatedLabel = "Updated 4h ago"
@@ -179,8 +139,8 @@ class HappyPlaceRepository(
                     AnonymousSubProgressEntity(
                         id = "anon_27",
                         anonymousCode = "Submissive #27",
-                        milestoneTitle = "Completed First 5 Master Directives",
-                        focusArea = "Foundation & Trust Building",
+                        milestoneTitle = "Completed first 5 guidance tasks",
+                        focusArea = "Trust & Foundations",
                         streakDays = 6,
                         completionPercent = 68,
                         updatedLabel = "Updated yesterday"
@@ -192,13 +152,13 @@ class HappyPlaceRepository(
         if (db.encryptedMessageDao().count() == 0) {
             val now = System.currentTimeMillis()
             val welcomeMsg = crypto.encrypt(
-                "Welcome to Happy Place. This is your private, AES-256 encrypted direct channel to me—your Dom and Master. Take your time to explore your wants, desires, kinks, and personal development, and check in whenever you are ready."
+                "Welcome to Happy Place. You have completed your preparation and this private chat directly with Master is now open. Share your thoughts, check-ins, and desires whenever you are ready."
             )
             db.encryptedMessageDao().insertMessage(
                 EncryptedMessageEntity(
                     threadId = MASTER_THREAD_ID,
                     threadTitle = MASTER_THREAD_TITLE,
-                    senderHandle = "Master (Your Dom)",
+                    senderHandle = "Master",
                     isFromMe = false,
                     cipherTextBase64 = welcomeMsg.cipherTextBase64,
                     ivBase64 = welcomeMsg.ivBase64,
@@ -219,9 +179,8 @@ class HappyPlaceRepository(
         prefs.saveAgreementSigned(initials.trim().uppercase(), digest, now, pdfPath)
         db.notificationDao().insertNotification(
             AppNotificationEntity(
-                title = "18+ BDSM Disclosure Agreement Signed",
-                body = "Agreement signed by ${initials.trim().uppercase()}." +
-                    if (pdfPath.isNotBlank()) " PDF saved to $pdfPath." else "",
+                title = "Agreement Signed & Saved",
+                body = "Your signed agreement (${initials.trim().uppercase()}) was downloaded to your phone.",
                 category = "SECURITY",
                 timestamp = now
             )
@@ -235,6 +194,40 @@ class HappyPlaceRepository(
 
     suspend fun completeOnboarding() {
         prefs.saveOnboardingCompleted()
+    }
+
+    suspend fun completeKycVerification(
+        fullName: String,
+        idType: String,
+        idPhotoUri: String
+    ): Result<Unit> {
+        if (fullName.trim().length < 2) {
+            return Result.failure(IllegalArgumentException("Please enter your full legal name."))
+        }
+        if (idType.isBlank()) {
+            return Result.failure(IllegalArgumentException("Please select an ID document type."))
+        }
+        val now = System.currentTimeMillis()
+        val digest = crypto.sha256Hex("${fullName.trim()}|$idType|$idPhotoUri|$now")
+        prefs.saveIdentityVerified(idType, digest, now)
+        val current = db.userProfileDao().observeProfile().first()
+        if (current != null) {
+            db.userProfileDao().upsertProfile(
+                current.copy(
+                    ageVerified18Plus = true,
+                    humanVerified = true
+                )
+            )
+        }
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Identity Check Approved (18+)",
+                body = "Your $idType verification is complete.",
+                category = "SECURITY",
+                timestamp = now
+            )
+        )
+        return Result.success(Unit)
     }
 
     suspend fun registerWithEmail(
@@ -263,11 +256,11 @@ class HappyPlaceRepository(
             city = "",
             roleFocus = "Devoted Submissive",
             bio = "",
-            interestsCsv = "Aftercare,Trust Protocols",
-            boundariesNote = "Hard limits respected at all times. Explicit check-ins before any protocol or session.",
+            interestsCsv = "",
+            boundariesNote = "",
             visibilityMode = ProfileVisibility.PRIVATE.name,
-            ageVerified18Plus = true,
-            humanVerified = true,
+            ageVerified18Plus = false,
+            humanVerified = false,
             biometricLocked = false,
             createdAt = now
         )
@@ -276,14 +269,13 @@ class HappyPlaceRepository(
             email = normalizedEmail,
             handle = cleanHandle,
             passwordHash = passwordHash,
-            isLoggedIn = true,
-            ageVerified = true
+            isLoggedIn = true
         )
         db.notificationDao().insertNotification(
             AppNotificationEntity(
                 title = "Welcome to Happy Place, $defaultDisplayName",
-                body = "Your account is active. Open the Profile tab anytime to complete your alias, dynamic focus, kinks, and boundaries.",
-                category = "SECURITY",
+                body = "Complete your 18+ identity check, profile, kinks, protocols, and fantasies to start talking with Master.",
+                category = "COMMUNITY",
                 timestamp = now
             )
         )
@@ -322,11 +314,11 @@ class HappyPlaceRepository(
             city = "",
             roleFocus = "Devoted Submissive",
             bio = "",
-            interestsCsv = "Aftercare,Trust Protocols",
-            boundariesNote = "Hard limits respected at all times. Explicit check-ins before any protocol or session.",
+            interestsCsv = "",
+            boundariesNote = "",
             visibilityMode = ProfileVisibility.PRIVATE.name,
-            ageVerified18Plus = true,
-            humanVerified = true,
+            ageVerified18Plus = false,
+            humanVerified = false,
             biometricLocked = false,
             createdAt = now
         )
@@ -335,14 +327,13 @@ class HappyPlaceRepository(
             email = normalizedEmail,
             handle = cleanHandle,
             passwordHash = googleAuthHash,
-            isLoggedIn = true,
-            ageVerified = true
+            isLoggedIn = true
         )
         db.notificationDao().insertNotification(
             AppNotificationEntity(
-                title = "Signed In with Google ($normalizedEmail)",
-                body = "Your sanctuary is ready. Visit your Profile tab to customize your alias, kinks, boundaries, and privacy.",
-                category = "SECURITY",
+                title = "Welcome, $cleanDisplayName",
+                body = "Signed in with Google. Complete your identity check, profile, kinks, protocols, and fantasies to unlock Master chat.",
+                category = "COMMUNITY",
                 timestamp = now
             )
         )
@@ -353,22 +344,22 @@ class HappyPlaceRepository(
         val state = prefs.gateState.first()
         val identifier = emailOrHandle.trim().lowercase()
         if (identifier.isBlank() || password.isBlank()) {
-            return Result.failure(IllegalArgumentException("Enter both your email/handle and password."))
+            return Result.failure(IllegalArgumentException("Enter both your email or handle and password."))
         }
 
         if (!state.accountCreated || state.registeredEmail.isBlank()) {
-            return Result.failure(IllegalStateException("No account registered yet. Please tap Sign Up to create your account."))
+            return Result.failure(IllegalStateException("No account found yet. Tap Sign Up to create yours."))
         }
 
         val normalizedHandle = if (identifier.startsWith("@")) identifier else "@$identifier"
         val matchesUser = identifier == state.registeredEmail || normalizedHandle == state.registeredHandle
         if (!matchesUser) {
-            return Result.failure(IllegalArgumentException("Account not found for '$emailOrHandle'. Check your email/handle or Sign Up."))
+            return Result.failure(IllegalArgumentException("We couldn't find an account for '$emailOrHandle'."))
         }
 
         val candidateHash = crypto.sha256Hex("${state.registeredEmail}:$password")
         if (candidateHash != state.registeredPasswordHash) {
-            return Result.failure(IllegalArgumentException("Incorrect password. Use Forgot Password if you need to reset it."))
+            return Result.failure(IllegalArgumentException("Incorrect password. Tap Forgot Password to reset it."))
         }
 
         prefs.setLoggedIn(true)
@@ -378,13 +369,13 @@ class HappyPlaceRepository(
                 handle = state.registeredHandle,
                 displayName = state.registeredHandle.removePrefix("@").replaceFirstChar { it.uppercase() },
                 email = state.registeredEmail,
-                city = "Private Location",
+                city = "",
                 roleFocus = "Devoted Submissive",
-                bio = "Focused on personal growth, wants, desires, and kinks.",
-                interestsCsv = "Aftercare,Trust Protocols,Sensory Play",
-                boundariesNote = "Explicit consent required.",
-                ageVerified18Plus = true,
-                humanVerified = true,
+                bio = "",
+                interestsCsv = "",
+                boundariesNote = "",
+                ageVerified18Plus = state.identityVerified,
+                humanVerified = state.identityVerified,
                 biometricLocked = state.biometricEnrolled
             ).also { db.userProfileDao().upsertProfile(it) }
 
@@ -400,7 +391,7 @@ class HappyPlaceRepository(
         val normalizedHandle = if (identifier.startsWith("@")) identifier else "@$identifier"
         val matches = identifier == state.registeredEmail || normalizedHandle == state.registeredHandle
         if (!matches) {
-            return Result.failure(IllegalArgumentException("No registered account matches '$emailOrHandle'."))
+            return Result.failure(IllegalArgumentException("No account matches '$emailOrHandle'."))
         }
         return Result.success(state.registeredEmail)
     }
@@ -408,7 +399,7 @@ class HappyPlaceRepository(
     suspend fun resetPassword(newPassword: String): Result<Unit> {
         val state = prefs.gateState.first()
         if (state.registeredEmail.isBlank()) {
-            return Result.failure(IllegalStateException("No registered account found."))
+            return Result.failure(IllegalStateException("No account found."))
         }
         if (newPassword.length < 6) {
             return Result.failure(IllegalArgumentException("New password must be at least 6 characters."))
@@ -417,8 +408,8 @@ class HappyPlaceRepository(
         prefs.updatePasswordHash(newHash)
         db.notificationDao().insertNotification(
             AppNotificationEntity(
-                title = "Password Reset Successful",
-                body = "Your Happy Place password for ${state.registeredEmail} was updated.",
+                title = "Password Updated",
+                body = "Your password for ${state.registeredEmail} was changed.",
                 category = "SECURITY"
             )
         )
@@ -442,9 +433,38 @@ class HappyPlaceRepository(
     suspend fun requireVerifiedAccess(): Result<AppGateState> {
         val state = prefs.gateState.first()
         return if (!state.agreementSigned || !state.accountCreated || !state.isLoggedIn) {
-            Result.failure(SecurityException("Please sign the 18+ BDSM disclosure agreement and sign in first."))
+            Result.failure(SecurityException("Please sign the agreement and sign in first."))
         } else {
             Result.success(state)
+        }
+    }
+
+    suspend fun requireMasterChatReady(): Result<Unit> {
+        val state = requireVerifiedAccess().getOrElse { return Result.failure(it) }
+        val profile = db.userProfileDao().observeProfile().first()
+        val entries = db.selfFocusDao().observeEntries().first()
+
+        val missing = buildList {
+            if (!state.identityVerified) add("18+ identity verification")
+            val profileComplete = profile != null &&
+                profile.displayName.isNotBlank() &&
+                profile.handle.removePrefix("@").isNotBlank() &&
+                profile.city.isNotBlank() &&
+                profile.roleFocus.isNotBlank() &&
+                profile.bio.isNotBlank() &&
+                profile.boundariesNote.isNotBlank()
+            if (!profileComplete) add("all profile details")
+            if (entries.none { it.category == SelfFocusCategory.KINK.name }) add("your kinks")
+            if (entries.none { it.category == SelfFocusCategory.PROTOCOL.name }) add("your protocols")
+            if (entries.none { it.category == SelfFocusCategory.FANTASY.name }) add("your sexual fantasies")
+        }
+
+        return if (missing.isEmpty()) {
+            Result.success(Unit)
+        } else {
+            Result.failure(
+                IllegalStateException("Finish ${missing.joinToString(", ")} to start a conversation with Master.")
+            )
         }
     }
 
@@ -468,8 +488,8 @@ class HappyPlaceRepository(
         )
         db.notificationDao().insertNotification(
             AppNotificationEntity(
-                title = "Self-Focus Updated (${category.label})",
-                body = "Added '${title.trim()}' to your private growth studio.",
+                title = "Added to ${category.label}",
+                body = "Saved '${title.trim()}' to your submission space.",
                 category = "COMMUNITY",
                 timestamp = now
             )
@@ -495,8 +515,8 @@ class HappyPlaceRepository(
         if (next) {
             db.notificationDao().insertNotification(
                 AppNotificationEntity(
-                    title = "Master Protocol Completed",
-                    body = "You completed '${directive.title}'. Master can review your progress.",
+                    title = "Guidance Task Completed",
+                    body = "You completed '${directive.title}'.",
                     category = "COMMUNITY"
                 )
             )
@@ -510,7 +530,7 @@ class HappyPlaceRepository(
         plainText: String,
         isGroupMessage: Boolean
     ): Result<Unit> {
-        requireVerifiedAccess().getOrElse { return Result.failure(it) }
+        requireMasterChatReady().getOrElse { return Result.failure(it) }
         if (plainText.isBlank()) return Result.failure(IllegalArgumentException("Message cannot be empty"))
 
         val profile = db.userProfileDao().observeProfile().first()
@@ -534,13 +554,13 @@ class HappyPlaceRepository(
         if (threadId == MASTER_THREAD_ID) {
             val existingCount = db.encryptedMessageDao().observeThread(threadId).first().size
             if (existingCount <= 3) {
-                val replyText = "Acknowledged. Keep focusing on your wants, desires, and personal development—your encrypted check-in has been received by Master."
+                val replyText = "Thank you for checking in. I have reviewed your kinks, protocols, and fantasies—stay grounded and keep sharing honestly with Master."
                 val replyEnc = crypto.encrypt(replyText)
                 db.encryptedMessageDao().insertMessage(
                     EncryptedMessageEntity(
                         threadId = threadId,
                         threadTitle = threadTitle,
-                        senderHandle = "Master (Your Dom)",
+                        senderHandle = "Master",
                         isFromMe = false,
                         cipherTextBase64 = replyEnc.cipherTextBase64,
                         ivBase64 = replyEnc.ivBase64,
@@ -580,8 +600,8 @@ class HappyPlaceRepository(
         )
         db.notificationDao().insertNotification(
             AppNotificationEntity(
-                title = "Location Memory Tagged",
-                body = "Saved '$title' at $placeLabel ($privacyLevel).",
+                title = "Memory Saved",
+                body = "Saved '$title' at $placeLabel.",
                 category = "MEMORY",
                 timestamp = now
             )
@@ -646,6 +666,6 @@ class HappyPlaceRepository(
 
     companion object {
         const val MASTER_THREAD_ID = "dm_master_dom"
-        const val MASTER_THREAD_TITLE = "Master (Your Dom)"
+        const val MASTER_THREAD_TITLE = "Master"
     }
 }

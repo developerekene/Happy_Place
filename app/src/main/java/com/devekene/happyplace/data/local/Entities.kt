@@ -4,16 +4,17 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 enum class ProfileVisibility(val label: String, val description: String) {
-    PRIVATE("Master Only (Fully Private)", "Your profile, desires, and progress are visible strictly to you and your Master. Hidden from all other users."),
-    VERIFIED_CIRCLE("Master + Anonymous Progress", "Your profile stays private to Master only, while your anonymized progress percentage inspires fellow submissives."),
-    LOCAL_DISCOVERY("Master + Milestone Badges", "Your profile stays strictly hidden from peers; only anonymized milestone counts and streaks appear in the progress board.")
+    PRIVATE("Master Only", "Only you and your Master can see your details and progress."),
+    VERIFIED_CIRCLE("Share Anonymous Progress", "Your profile stays private. Only your progress score is shared anonymously."),
+    LOCAL_DISCOVERY("Share Anonymous Streaks", "Your profile stays private. Only your streak count is shared anonymously.")
 }
 
 enum class SelfFocusCategory(val label: String) {
-    WANT("Wants"),
-    DESIRE("Desires"),
     KINK("Kinks"),
-    DEVELOPMENT("Development")
+    PROTOCOL("Protocols"),
+    FANTASY("Sexual Fantasies"),
+    WANT("Wants & Desires"),
+    DEVELOPMENT("Growth")
 }
 
 @Entity(tableName = "user_profile")

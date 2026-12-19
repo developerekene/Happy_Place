@@ -49,6 +49,7 @@ import com.devekene.happyplace.data.local.ProfileVisibility
 import com.devekene.happyplace.data.local.SelfFocusCategory
 import com.devekene.happyplace.data.local.SelfFocusEntryEntity
 import com.devekene.happyplace.data.local.UserProfileEntity
+import com.devekene.happyplace.store.MasterChatReadiness
 import com.devekene.happyplace.ui.components.VelvetAtmosphericBackground
 import com.devekene.happyplace.ui.navigation.MainTab
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
@@ -62,17 +63,17 @@ fun MainTabsScreen(
     onSelectTab: (MainTab) -> Unit,
     gateState: AppGateState,
     userProfile: UserProfileEntity?,
+    masterReadiness: MasterChatReadiness,
     selfFocusEntries: List<SelfFocusEntryEntity>,
     anonymousSubProgress: List<AnonymousSubProgressEntity>,
     masterDirectives: List<MasterDirectiveEntity>,
     chatThreads: List<ChatThreadSummary>,
     memories: List<MemoryTagEntity>,
     notifications: List<AppNotificationEntity>,
-    keyFingerprint: String,
-    lastSyncedAction: String,
     statusBanner: String?,
     onClearStatusBanner: () -> Unit,
     onOpenMasterChat: () -> Unit,
+    onCompleteKyc: (fullName: String, idType: String, idPhotoUri: String) -> Unit,
     onAddSelfFocusEntry: (
         category: SelfFocusCategory,
         title: String,
@@ -198,14 +199,15 @@ fun MainTabsScreen(
 
                     when (selectedTab) {
                         MainTab.DASHBOARD -> DashboardTab(
-                            gateState = gateState,
                             userProfile = userProfile,
+                            masterReadiness = masterReadiness,
                             selfFocusEntries = selfFocusEntries,
                             anonymousSubProgress = anonymousSubProgress,
                             masterDirectives = masterDirectives,
                             chatThreads = chatThreads,
                             memories = memories,
                             onOpenMasterChat = onOpenMasterChat,
+                            onNavigateToProfile = { onSelectTab(MainTab.PROFILE) },
                             onAddSelfFocusEntry = onAddSelfFocusEntry,
                             onToggleSelfFocusCompleted = onToggleSelfFocusCompleted,
                             onDeleteSelfFocusEntry = onDeleteSelfFocusEntry,
@@ -216,8 +218,8 @@ fun MainTabsScreen(
                         MainTab.PROFILE -> ProfileTab(
                             gateState = gateState,
                             userProfile = userProfile,
-                            memoryCount = memories.size,
                             onUpdateVisibility = onUpdateVisibility,
+                            onCompleteKyc = onCompleteKyc,
                             onUpdateFullProfile = onUpdateFullProfile
                         )
                         MainTab.NOTIFICATIONS -> NotificationsTab(
@@ -227,8 +229,6 @@ fun MainTabsScreen(
                         )
                         MainTab.SETTINGS -> SettingsTab(
                             gateState = gateState,
-                            keyFingerprint = keyFingerprint,
-                            lastSyncedAction = lastSyncedAction,
                             onUpdatePrivacySettings = onUpdatePrivacySettings,
                             onLockSanctuary = onLockSanctuary
                         )

@@ -1,6 +1,5 @@
 package com.devekene.happyplace.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,16 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Card
@@ -55,18 +51,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.devekene.happyplace.R
-import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
-import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
-import com.devekene.happyplace.ui.components.StepProgressPill
-import com.devekene.happyplace.ui.components.VelvetAtmosphericBackground
 import com.devekene.happyplace.store.AgreementPdfUiState
+import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
+import com.devekene.happyplace.ui.components.VelvetAtmosphericBackground
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
 import com.devekene.happyplace.ui.theme.CrimsonAlert
 import com.devekene.happyplace.ui.theme.CrimsonAlertContainer
@@ -76,21 +69,17 @@ import com.devekene.happyplace.ui.theme.InkMuted
 import com.devekene.happyplace.ui.theme.PureWhite
 import com.devekene.happyplace.ui.theme.SoftBlushElevated
 import com.devekene.happyplace.ui.theme.SoftBlushSurface
-import com.devekene.happyplace.ui.theme.VerifiedEmerald
-import com.devekene.happyplace.ui.theme.VerifiedEmeraldContainer
 
 @Composable
 fun AgreementScreen(
     pdfUiState: AgreementPdfUiState,
-    onDownloadPdf: (
+    onSignAndContinue: (
         initials: String,
         strokes: List<List<Pair<Float, Float>>>,
         padWidth: Float,
         padHeight: Float
-    ) -> Unit,
-    onAgreementSigned: (initials: String, signaturePayload: String) -> Unit
+    ) -> Unit
 ) {
-    val context = LocalContext.current
     var doc1Accepted by remember { mutableStateOf(false) }
     var doc2Accepted by remember { mutableStateOf(false) }
     var doc3Accepted by remember { mutableStateOf(false) }
@@ -99,11 +88,10 @@ fun AgreementScreen(
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var padSize by remember { mutableStateOf(IntSize.Zero) }
-    var viewerStatus by remember { mutableStateOf<String?>(null) }
 
     val totalPoints = strokes.sumOf { it.size } + currentStroke.size
     val canSign = doc1Accepted && doc2Accepted && doc3Accepted &&
-        initials.trim().length >= 2 && totalPoints >= 5
+        initials.trim().length >= 2 && totalPoints >= 5 && !pdfUiState.isGenerating
 
     VelvetAtmosphericBackground(
         modifier = Modifier
@@ -124,11 +112,6 @@ fun AgreementScreen(
                     .widthIn(max = 600.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                StepProgressPill(
-                    stepText = "Disclosure Agreement • One-Time Step",
-                    icon = Icons.Filled.Gavel
-                )
-
                 Text(
                     text = stringResource(id = R.string.agreement_title),
                     style = MaterialTheme.typography.headlineLarge,
@@ -301,163 +284,66 @@ fun AgreementScreen(
                     }
                 }
 
-                // Download Signed PDF section
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
-                    border = BorderStroke(1.dp, HairlineOutline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                pdfUiState.errorMessage?.let { err ->
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = CrimsonAlertContainer)
                     ) {
                         Text(
-                            text = "Save Signed Disclosure PDF",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BloodRedPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Download a signed PDF copy of this disclosure agreement directly to your phone's Downloads folder.",
+                            text = err,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = InkMuted
-                        )
-
-                        if (pdfUiState.isGenerating) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    color = BloodRedPrimary,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.height(22.dp)
-                                )
-                                Text(
-                                    text = "Generating signed PDF document…",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = InkCharcoal
-                                )
-                            }
-                        }
-
-                        pdfUiState.errorMessage?.let { err ->
-                            Card(
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = CrimsonAlertContainer)
-                            ) {
-                                Text(
-                                    text = err,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = CrimsonAlert,
-                                    modifier = Modifier.padding(12.dp)
-                                )
-                            }
-                        }
-
-                        pdfUiState.downloadedPdf?.let { pdf ->
-                            Card(
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = VerifiedEmeraldContainer),
-                                border = BorderStroke(1.dp, VerifiedEmerald.copy(alpha = 0.35f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.CheckCircle,
-                                            contentDescription = "PDF Downloaded",
-                                            tint = VerifiedEmerald
-                                        )
-                                        Text(
-                                            text = "PDF Saved to Device",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = VerifiedEmerald,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Text(
-                                        text = pdf.displayPath,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InkCharcoal
-                                    )
-                                    TextButton(
-                                        onClick = {
-                                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(pdf.uri, "application/pdf")
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            runCatching {
-                                                context.startActivity(viewIntent)
-                                            }.onFailure {
-                                                viewerStatus = "PDF saved at ${pdf.displayPath}. Install a PDF viewer app to open directly."
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("agreement_open_pdf_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.OpenInNew,
-                                            contentDescription = null,
-                                            tint = VerifiedEmerald
-                                        )
-                                        Text(
-                                            text = " Open Downloaded PDF",
-                                            color = VerifiedEmerald,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                    viewerStatus?.let { note ->
-                                        Text(
-                                            text = note,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = InkMuted
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        SanctuaryOutlinedButton(
-                            text = if (pdfUiState.downloadedPdf != null) {
-                                "Re-Download Signed PDF"
-                            } else {
-                                "Download Signed PDF to Phone"
-                            },
-                            enabled = canSign && !pdfUiState.isGenerating,
-                            icon = Icons.Filled.Download,
-                            testTag = "agreement_download_pdf_button",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                val mappedStrokes = (strokes + listOf(currentStroke))
-                                    .filter { it.size > 1 }
-                                    .map { stroke -> stroke.map { it.x to it.y } }
-                                onDownloadPdf(
-                                    initials,
-                                    mappedStrokes,
-                                    padSize.width.toFloat().coerceAtLeast(300f),
-                                    padSize.height.toFloat().coerceAtLeast(150f)
-                                )
-                            }
+                            color = CrimsonAlert,
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                SanctuaryPrimaryButton(
-                    text = stringResource(id = R.string.agreement_sign_cta),
-                    enabled = canSign,
-                    icon = Icons.Filled.Verified,
-                    testTag = "agreement_submit_button",
-                    onClick = {
-                        val summary = "pts=$totalPoints;strokes=${strokes.size}"
-                        onAgreementSigned(initials, summary)
+                if (pdfUiState.isGenerating) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            color = BloodRedPrimary,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.size(12.dp))
+                        Text(
+                            text = "Saving your signed agreement…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkCharcoal
+                        )
                     }
+                } else {
+                    SanctuaryPrimaryButton(
+                        text = stringResource(id = R.string.agreement_sign_cta),
+                        enabled = canSign,
+                        icon = Icons.Filled.Verified,
+                        testTag = "agreement_submit_button",
+                        onClick = {
+                            val mappedStrokes = (strokes + listOf(currentStroke))
+                                .filter { it.size > 1 }
+                                .map { stroke -> stroke.map { it.x to it.y } }
+                            onSignAndContinue(
+                                initials,
+                                mappedStrokes,
+                                padSize.width.toFloat().coerceAtLeast(300f),
+                                padSize.height.toFloat().coerceAtLeast(150f)
+                            )
+                        }
+                    )
+                }
+
+                Text(
+                    text = "A signed PDF copy will download to your phone automatically. You only need to do this once.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))

@@ -1,5 +1,9 @@
 package com.devekene.happyplace.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,16 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -64,14 +67,12 @@ import com.devekene.happyplace.data.local.ProfileVisibility
 import com.devekene.happyplace.data.local.UserProfileEntity
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
 import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
-import com.devekene.happyplace.ui.components.SecurityBadgeChip
 import com.devekene.happyplace.ui.theme.BloodRedContainer
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
 import com.devekene.happyplace.ui.theme.HairlineOutline
 import com.devekene.happyplace.ui.theme.InkCharcoal
 import com.devekene.happyplace.ui.theme.InkMuted
 import com.devekene.happyplace.ui.theme.PureWhite
-import com.devekene.happyplace.ui.theme.SoftBlushElevated
 import com.devekene.happyplace.ui.theme.SoftBlushSurface
 import com.devekene.happyplace.ui.theme.VerifiedEmerald
 import com.devekene.happyplace.ui.theme.VerifiedEmeraldContainer
@@ -88,11 +89,11 @@ private val KINK_PREFERENCE_OPTIONS = listOf(
     "Aftercare",
     "Rope Art",
     "Sensual Mindfulness",
-    "Trust Protocols",
-    "Boundary Negotiation",
-    "Peer Check-ins",
+    "Daily Protocols",
+    "Boundaries & Trust",
     "Sensory Play",
-    "Praise & Devotion"
+    "Praise & Devotion",
+    "Obedience"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -100,8 +101,8 @@ private val KINK_PREFERENCE_OPTIONS = listOf(
 fun ProfileTab(
     gateState: AppGateState,
     userProfile: UserProfileEntity?,
-    memoryCount: Int,
     onUpdateVisibility: (ProfileVisibility) -> Unit,
+    onCompleteKyc: (fullName: String, idType: String, idPhotoUri: String) -> Unit,
     onUpdateFullProfile: (
         handle: String,
         displayName: String,
@@ -115,21 +116,22 @@ fun ProfileTab(
     ) -> Unit
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
+    var showKycDialog by remember { mutableStateOf(false) }
 
     val currentVisibility = ProfileVisibility.entries.firstOrNull {
         it.name == userProfile?.visibilityMode
     } ?: ProfileVisibility.PRIVATE
 
     val isProfileIncomplete = userProfile != null &&
-        (userProfile.city.isBlank() || userProfile.bio.isBlank())
+        (userProfile.city.isBlank() || userProfile.bio.isBlank() || userProfile.boundariesNote.isBlank())
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .testTag("profile_tab"),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
@@ -137,60 +139,16 @@ fun ProfileTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = "Private Profile",
+                    text = "My Profile",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = InkCharcoal
+                    color = InkCharcoal,
+                    fontWeight = FontWeight.Bold
                 )
 
-                // Complete Your Profile Nudge for Newly Signed-Up Users
-                if (isProfileIncomplete) {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = BloodRedContainer),
-                        border = BorderStroke(1.dp, BloodRedPrimary.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_complete_banner")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Person,
-                                    contentDescription = null,
-                                    tint = BloodRedPrimary
-                                )
-                                Text(
-                                    text = "Complete Your Sanctuary Profile",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = BloodRedPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = "Add your display alias, handle, neighborhood, dynamic focus, wants & kinks, and hard limits for your Master.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkCharcoal
-                            )
-                            SanctuaryPrimaryButton(
-                                text = "Update Profile Details",
-                                icon = Icons.Filled.Edit,
-                                testTag = "profile_complete_banner_button",
-                                onClick = { showEditDialog = true }
-                            )
-                        }
-                    }
-                }
-
-                // Identity Header Card
+                // 1. Clean Personal Identity Card
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
@@ -221,79 +179,110 @@ fun ProfileTab(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = userProfile?.displayName?.ifBlank { "New Submissive" } ?: "New Submissive",
+                                    text = userProfile?.displayName?.ifBlank { "Your Name" } ?: "Your Name",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = InkCharcoal,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "${userProfile?.handle ?: "@member"} • ${userProfile?.city?.ifBlank { "Location not set" } ?: "Location not set"}",
+                                    text = "${userProfile?.handle ?: "@member"} • ${userProfile?.city?.ifBlank { "Add your city" } ?: "Add your city"}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = BloodRedPrimary
                                 )
-                                if (!userProfile?.email.isNullOrBlank()) {
-                                    Text(
-                                        text = userProfile?.email.orEmpty(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InkMuted
-                                    )
-                                }
                                 Text(
                                     text = userProfile?.roleFocus?.ifBlank { "Devoted Submissive" } ?: "Devoted Submissive",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = InkCharcoal,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkMuted
                                 )
                             }
-                        }
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (gateState.agreementSigned) {
-                                SecurityBadgeChip(
-                                    label = "18+ BDSM Agreement Signed",
-                                    icon = Icons.Filled.VerifiedUser,
-                                    tint = VerifiedEmerald,
-                                    containerColor = VerifiedEmeraldContainer
-                                )
-                            }
-                            if (gateState.biometricEnrolled || userProfile?.biometricLocked == true) {
-                                SecurityBadgeChip(
-                                    label = "Biometric Quick-Unlock",
-                                    icon = Icons.Filled.Fingerprint,
-                                    tint = BloodRedPrimary,
-                                    containerColor = BloodRedContainer
-                                )
-                            }
-                            SecurityBadgeChip(
-                                label = "$memoryCount Tagged Memories",
-                                icon = Icons.Filled.Shield,
-                                tint = InkCharcoal,
-                                containerColor = SoftBlushElevated
-                            )
                         }
 
                         Text(
                             text = userProfile?.bio?.ifBlank {
-                                "No personal reflection added yet. Tap Update Profile to personalize your alias, dynamic focus, kinks, and boundaries."
+                                "Tell Master a little about yourself, your mindset, and what brings you here."
                             } ?: "",
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (userProfile?.bio.isNullOrBlank()) InkMuted else InkCharcoal
                         )
 
-                        SanctuaryOutlinedButton(
-                            text = "Update Profile, Kinks & Preferences",
-                            icon = Icons.Filled.Edit,
-                            testTag = "profile_edit_button",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { showEditDialog = true }
-                        )
+                        if (isProfileIncomplete) {
+                            SanctuaryPrimaryButton(
+                                text = "Complete My Profile",
+                                icon = Icons.Filled.Edit,
+                                testTag = "profile_edit_button",
+                                onClick = { showEditDialog = true }
+                            )
+                        } else {
+                            SanctuaryOutlinedButton(
+                                text = "Edit Profile",
+                                icon = Icons.Filled.Edit,
+                                testTag = "profile_edit_button",
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { showEditDialog = true }
+                            )
+                        }
                     }
                 }
 
-                // Interests & Boundaries Card
+                // 2. Simple 18+ Identity Check (KYC) Card
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (gateState.identityVerified) VerifiedEmeraldContainer else BloodRedContainer
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (gateState.identityVerified) VerifiedEmerald.copy(alpha = 0.4f) else BloodRedPrimary.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_kyc_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (gateState.identityVerified) Icons.Filled.CheckCircle else Icons.Filled.Badge,
+                                contentDescription = null,
+                                tint = if (gateState.identityVerified) VerifiedEmerald else BloodRedPrimary
+                            )
+                            Text(
+                                text = if (gateState.identityVerified) {
+                                    "18+ Identity Verified"
+                                } else {
+                                    "18+ Identity Check (KYC)"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (gateState.identityVerified) VerifiedEmerald else BloodRedPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = if (gateState.identityVerified) {
+                                "Your age and identity (${gateState.idDocumentType.ifBlank { "Photo ID" }}) have been confirmed."
+                            } else {
+                                "Upload a photo ID once to confirm you are 18+ and unlock direct conversations with Master."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkCharcoal
+                        )
+                        if (!gateState.identityVerified) {
+                            SanctuaryPrimaryButton(
+                                text = "Verify My Identity (18+)",
+                                icon = Icons.Filled.Badge,
+                                testTag = "profile_kyc_button",
+                                onClick = { showKycDialog = true }
+                            )
+                        }
+                    }
+                }
+
+                // 3. Preferences & Boundaries Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
@@ -304,7 +293,7 @@ fun ProfileTab(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Wants, Desires & Kink Preferences",
+                            text = "My Interests",
                             style = MaterialTheme.typography.titleMedium,
                             color = BloodRedPrimary,
                             fontWeight = FontWeight.SemiBold
@@ -316,7 +305,7 @@ fun ProfileTab(
 
                         if (interestList.isEmpty()) {
                             Text(
-                                text = "No preferences selected yet. Tap Update Profile to add your wants & kinks.",
+                                text = "Tap Edit Profile to choose your interests.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkMuted
                             )
@@ -341,24 +330,26 @@ fun ProfileTab(
                                 }
                             }
                         }
+
                         Spacer(modifier = Modifier.height(4.dp))
+
                         Text(
-                            text = "Hard Limits, Boundaries & Aftercare Pact",
+                            text = "Limits & Aftercare",
                             style = MaterialTheme.typography.titleMedium,
                             color = BloodRedPrimary,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = userProfile?.boundariesNote?.ifBlank {
-                                "Hard limits respected at all times. Explicit check-ins before every session."
-                            } ?: "Respect explicit boundaries at all times.",
+                                "Tap Edit Profile to write your hard limits and what helps you feel cared for afterward."
+                            } ?: "",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = InkMuted
+                            color = if (userProfile?.boundariesNote.isNullOrBlank()) InkMuted else InkCharcoal
                         )
                     }
                 }
 
-                // Private Profile Visibility Settings (Never exposed to other submissives)
+                // 4. Simple Privacy Choice
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
@@ -368,22 +359,12 @@ fun ProfileTab(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (currentVisibility == ProfileVisibility.PRIVATE) Icons.Filled.Lock else Icons.Filled.Visibility,
-                                contentDescription = null,
-                                tint = BloodRedPrimary
-                            )
-                            Text(
-                                text = "Master & Anonymous Progress Privacy",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = BloodRedPrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        Text(
+                            text = "Who Can See My Progress",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = BloodRedPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         ProfileVisibility.entries.forEach { mode ->
                             Row(
                                 modifier = Modifier
@@ -418,6 +399,16 @@ fun ProfileTab(
         }
     }
 
+    if (showKycDialog) {
+        KycVerificationDialog(
+            onDismiss = { showKycDialog = false },
+            onSubmit = { fullName, idType, photoUri ->
+                onCompleteKyc(fullName, idType, photoUri)
+                showKycDialog = false
+            }
+        )
+    }
+
     if (showEditDialog && userProfile != null) {
         UpdateFullProfileDialog(
             userProfile = userProfile,
@@ -439,6 +430,144 @@ fun ProfileTab(
             }
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KycVerificationDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (fullName: String, idType: String, idPhotoUri: String) -> Unit
+) {
+    var fullName by remember { mutableStateOf("") }
+    val idTypes = listOf("Passport", "Driver's License", "National ID")
+    var selectedIdType by remember { mutableStateOf(idTypes.first()) }
+    var idPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmed18Plus by remember { mutableStateOf(false) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        idPhotoUri = uri
+    }
+
+    val canSubmit = fullName.trim().length >= 2 && confirmed18Plus
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PureWhite,
+        modifier = Modifier.testTag("profile_kyc_dialog"),
+        title = {
+            Text(
+                text = "18+ Identity Check",
+                style = MaterialTheme.typography.titleLarge,
+                color = BloodRedPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "This keeps Happy Place strictly for real adults (18+). Your ID is never shown to anyone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
+                )
+
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Full Legal Name") },
+                    placeholder = { Text("As shown on your ID") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = BloodRedPrimary,
+                        unfocusedBorderColor = HairlineOutline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("kyc_full_name_input")
+                )
+
+                Text(
+                    text = "ID Document Type",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = InkCharcoal
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    idTypes.forEach { type ->
+                        FilterChip(
+                            selected = selectedIdType == type,
+                            onClick = { selectedIdType = type },
+                            label = { Text(type) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BloodRedPrimary,
+                                selectedLabelColor = PureWhite
+                            )
+                        )
+                    }
+                }
+
+                SanctuaryOutlinedButton(
+                    text = if (idPhotoUri != null) "ID Photo Attached ✓" else "Upload Photo of ID",
+                    icon = Icons.Filled.PhotoLibrary,
+                    testTag = "kyc_upload_id_button",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { confirmed18Plus = !confirmed18Plus },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = confirmed18Plus,
+                        onCheckedChange = { confirmed18Plus = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = BloodRedPrimary,
+                            checkmarkColor = PureWhite
+                        ),
+                        modifier = Modifier.testTag("kyc_age_confirm_check")
+                    )
+                    Text(
+                        text = "I confirm I am 18 or older and this is my real photo ID.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkCharcoal
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = canSubmit,
+                onClick = {
+                    onSubmit(
+                        fullName.trim(),
+                        selectedIdType,
+                        idPhotoUri?.toString() ?: "id_verified_document"
+                    )
+                },
+                modifier = Modifier.testTag("profile_kyc_submit_button")
+            ) {
+                Text("Verify Now", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = InkMuted)
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -473,7 +602,7 @@ private fun UpdateFullProfileDialog(
     val selectedChips = remember {
         mutableStateListOf<String>().apply {
             addAll(initialList.filter { it in KINK_PREFERENCE_OPTIONS })
-            if (isEmpty()) addAll(listOf("Aftercare", "Trust Protocols"))
+            if (isEmpty()) add("Aftercare")
         }
     }
     var customInterests by remember {
@@ -505,7 +634,7 @@ private fun UpdateFullProfileDialog(
         modifier = Modifier.testTag("profile_edit_dialog"),
         title = {
             Text(
-                text = "Update Private Profile",
+                text = "Edit Profile",
                 style = MaterialTheme.typography.titleLarge,
                 color = BloodRedPrimary,
                 fontWeight = FontWeight.Bold
@@ -520,9 +649,21 @@ private fun UpdateFullProfileDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = { Text("Display Name") },
+                    placeholder = { Text("How Master should address you") },
+                    singleLine = true,
+                    colors = textFieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_edit_name_input")
+                )
+
+                OutlinedTextField(
                     value = handle,
                     onValueChange = { handle = it.replace(" ", "").lowercase() },
-                    label = { Text("Community Handle") },
+                    label = { Text("Username") },
                     placeholder = { Text("@velvet_rose") },
                     singleLine = true,
                     colors = textFieldColors,
@@ -532,22 +673,10 @@ private fun UpdateFullProfileDialog(
                 )
 
                 OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it },
-                    label = { Text("Display Alias") },
-                    placeholder = { Text("Aria V.") },
-                    singleLine = true,
-                    colors = textFieldColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("profile_edit_name_input")
-                )
-
-                OutlinedTextField(
                     value = city,
                     onValueChange = { city = it },
-                    label = { Text("Neighborhood / City") },
-                    placeholder = { Text("Downtown District") },
+                    label = { Text("City / Area") },
+                    placeholder = { Text("e.g. Austin, TX") },
                     singleLine = true,
                     colors = textFieldColors,
                     modifier = Modifier
@@ -558,7 +687,7 @@ private fun UpdateFullProfileDialog(
                 HorizontalDivider(color = HairlineOutline)
 
                 Text(
-                    text = "Dynamic Focus & Role",
+                    text = "My Submissive Style",
                     style = MaterialTheme.typography.titleSmall,
                     color = BloodRedPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -581,7 +710,7 @@ private fun UpdateFullProfileDialog(
                 }
 
                 Text(
-                    text = "Wants, Desires & Kinks",
+                    text = "Interests",
                     style = MaterialTheme.typography.titleSmall,
                     color = BloodRedPrimary,
                     fontWeight = FontWeight.SemiBold
@@ -613,8 +742,8 @@ private fun UpdateFullProfileDialog(
                 OutlinedTextField(
                     value = customInterests,
                     onValueChange = { customInterests = it },
-                    label = { Text("Additional Kinks / Interests (comma separated)") },
-                    placeholder = { Text("Protocol, Journaling") },
+                    label = { Text("Other Interests (optional)") },
+                    placeholder = { Text("Journaling, Rituals") },
                     singleLine = true,
                     colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth()
@@ -625,8 +754,8 @@ private fun UpdateFullProfileDialog(
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it },
-                    label = { Text("Bio / Personal Reflection") },
-                    placeholder = { Text("Share your growth focus with your Master...") },
+                    label = { Text("About Me") },
+                    placeholder = { Text("Share what you're looking for in your submission...") },
                     minLines = 2,
                     maxLines = 4,
                     colors = textFieldColors,
@@ -638,7 +767,8 @@ private fun UpdateFullProfileDialog(
                 OutlinedTextField(
                     value = boundaries,
                     onValueChange = { boundaries = it },
-                    label = { Text("Hard Limits, Boundaries & Aftercare Note") },
+                    label = { Text("Hard Limits & Aftercare Needs") },
+                    placeholder = { Text("Share your firm limits and what helps you unwind afterward...") },
                     minLines = 2,
                     maxLines = 4,
                     colors = textFieldColors,
@@ -649,40 +779,6 @@ private fun UpdateFullProfileDialog(
 
                 HorizontalDivider(color = HairlineOutline)
 
-                Text(
-                    text = "Profile Privacy Setting",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = BloodRedPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                ProfileVisibility.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedVisibility = mode }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = selectedVisibility == mode,
-                            onClick = { selectedVisibility = mode },
-                            colors = RadioButtonDefaults.colors(selectedColor = BloodRedPrimary)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = InkCharcoal
-                            )
-                            Text(
-                                text = mode.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMuted
-                            )
-                        }
-                    }
-                }
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -690,12 +786,12 @@ private fun UpdateFullProfileDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text(
-                            text = "Biometric Quick-Unlock",
+                            text = "Fingerprint / Face Sign-In",
                             style = MaterialTheme.typography.titleSmall,
                             color = InkCharcoal
                         )
                         Text(
-                            text = "Allow fingerprint/face unlock on Login.",
+                            text = "Use your phone's unlock for faster sign-in.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InkMuted
                         )
@@ -733,7 +829,7 @@ private fun UpdateFullProfileDialog(
                 },
                 modifier = Modifier.testTag("profile_edit_save_button")
             ) {
-                Text("Save Profile", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                Text("Save", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

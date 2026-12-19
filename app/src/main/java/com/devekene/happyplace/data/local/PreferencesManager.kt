@@ -153,8 +153,7 @@ class PreferencesManager(private val context: Context) {
         email: String,
         handle: String,
         passwordHash: String,
-        isLoggedIn: Boolean,
-        ageVerified: Boolean
+        isLoggedIn: Boolean
     ) {
         context.happyPlaceDataStore.edit { prefs ->
             prefs[Keys.ACCOUNT_CREATED] = true
@@ -162,13 +161,6 @@ class PreferencesManager(private val context: Context) {
             prefs[Keys.REGISTERED_HANDLE] = handle.trim().lowercase()
             prefs[Keys.REGISTERED_PASSWORD_HASH] = passwordHash
             prefs[Keys.IS_LOGGED_IN] = isLoggedIn
-            if (ageVerified) {
-                prefs[Keys.IDENTITY_VERIFIED] = true
-                if (prefs[Keys.ID_DOCUMENT_TYPE].isNullOrBlank()) {
-                    prefs[Keys.ID_DOCUMENT_TYPE] = "18+ Self-Attested"
-                }
-                prefs[Keys.VERIFIED_AT] = System.currentTimeMillis()
-            }
         }
     }
 

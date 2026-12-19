@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -27,14 +26,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,29 +48,23 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.devekene.happyplace.R
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
 import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
-import com.devekene.happyplace.ui.components.StepProgressPill
 import com.devekene.happyplace.ui.components.VelvetAtmosphericBackground
-import com.devekene.happyplace.ui.theme.BloodRedContainer
 import com.devekene.happyplace.ui.theme.BloodRedDeep
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
 import com.devekene.happyplace.ui.theme.CrimsonAccent
 import com.devekene.happyplace.ui.theme.HairlineOutline
 import com.devekene.happyplace.ui.theme.InkCharcoal
-import com.devekene.happyplace.ui.theme.InkMuted
 import com.devekene.happyplace.ui.theme.SoftBlushSurface
 import kotlinx.coroutines.launch
 
 private data class OnboardingSlide(
-    val title: String,
-    val subtitle: String,
-    val disclosureNote: String,
-    val badge: String,
+    val description: String,
+    val contentDescription: String,
     val drawableRes: Int? = null,
     val customArtMode: Int = 0
 )
@@ -86,45 +75,33 @@ fun OnboardingScreen(
 ) {
     val slides = listOf(
         OnboardingSlide(
-            title = "Explicit 18+ BDSM Application",
-            subtitle = "Full transparency before you begin: Happy Place is an adult-only (18+) BDSM application built specifically for consenting submissives. If you are not seeking a BDSM Master–Submissive space, please do not proceed.",
-            disclosureNote = "Upfront Notice • 18+ Adult BDSM Content • Consent Required",
-            badge = "Slide 1 of 6 • BDSM Disclosure",
+            description = "Happy Place is an adult-only (18+) BDSM space created for consenting submissives. You deserve complete honesty from the very first screen.",
+            contentDescription = "Happy Place sanctuary illustration",
             drawableRes = R.drawable.img_onboarding_sanctuary
         ),
         OnboardingSlide(
-            title = "Direct Access to Your Dom & Master",
-            subtitle = "This BDSM platform connects submissives directly with me—your Dom and Master. Receive structured protocols, private guidance, and direct encrypted communication in one dedicated space.",
-            disclosureNote = "Master–Submissive Dynamic • Direct Encrypted Channel",
-            badge = "Slide 2 of 6 • Master Access",
+            description = "Connect directly with your Dom and Master for personal guidance, daily protocols, and private one-on-one conversations.",
+            contentDescription = "Direct connection with Master illustration",
             drawableRes = R.drawable.img_onboarding_verified
         ),
         OnboardingSlide(
-            title = "Focus on Your Wants, Desires & Kinks",
-            subtitle = "Happy Place centers on you. Explore and document your deepest wants, desires, kinks, soft and hard boundaries, and personal development goals at your own consensual pace.",
-            disclosureNote = "Self-Exploration • Wants • Desires • Kinks • Boundaries",
-            badge = "Slide 3 of 6 • Self-Focus",
+            description = "Focus fully on yourself. Explore and record your kinks, protocols, sexual fantasies, wants, and personal boundaries at your own pace.",
+            contentDescription = "Self-focus and desires illustration",
             customArtMode = 1
         ),
         OnboardingSlide(
-            title = "Progress Only — Never Other Profiles",
-            subtitle = "Your identity stays completely shielded from other users. Submissives can only see the anonymized progress milestones of other submissives—never their profiles, photos, handles, or private details.",
-            disclosureNote = "Zero Peer Profiles • Anonymous Progress Inspiration Only",
-            badge = "Slide 4 of 6 • Strict Anonymity",
+            description = "Your profile stays completely private. Other submissives can only see anonymous progress and streaks—never your name, photos, or details.",
+            contentDescription = "Anonymous progress illustration",
             customArtMode = 2
         ),
         OnboardingSlide(
-            title = "Personal Development & Devotion Tracking",
-            subtitle = "Build consistency through Master-guided protocols, kink reflection journals, devotion streaks, and aftercare check-ins designed to support your ongoing growth as a submissive.",
-            disclosureNote = "Growth Milestones • Daily Check-Ins • Aftercare",
-            badge = "Slide 5 of 6 • Development",
+            description = "Build consistency through daily submissive rituals, honest reflections, and aftercare check-ins tailored to your personal growth.",
+            contentDescription = "Personal growth illustration",
             drawableRes = R.drawable.img_onboarding_encrypted
         ),
         OnboardingSlide(
-            title = "Encrypted Chat & Private Memory Vault",
-            subtitle = "Every message with your Master is sealed with AES-256 encryption, and your location-tagged memories remain locked inside your private personal sanctuary.",
-            disclosureNote = "AES-256 Encrypted • Private Vault • Disclosure PDF Next",
-            badge = "Slide 6 of 6 • Vault Privacy",
+            description = "Keep your private messages with Master and your meaningful location-tagged memories safe in one quiet place.",
+            contentDescription = "Private memories illustration",
             drawableRes = R.drawable.img_onboarding_memories
         )
     )
@@ -141,63 +118,24 @@ fun OnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.End
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                TextButton(
+                    onClick = onComplete,
+                    modifier = Modifier.testTag("onboarding_skip_button")
                 ) {
-                    StepProgressPill(
-                        stepText = slides[pagerState.currentPage].badge,
-                        icon = Icons.Filled.Shield
+                    Text(
+                        text = stringResource(id = R.string.onboarding_skip),
+                        color = BloodRedPrimary
                     )
-                    TextButton(
-                        onClick = onComplete,
-                        modifier = Modifier.testTag("onboarding_skip_button")
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.onboarding_skip),
-                            color = BloodRedPrimary
-                        )
-                    }
-                }
-
-                // Permanent upfront BDSM transparency banner so users never feel misled
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = BloodRedContainer,
-                    border = BorderStroke(1.dp, BloodRedPrimary.copy(alpha = 0.32f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("onboarding_bdsm_notice_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.WarningAmber,
-                            contentDescription = "18+ BDSM disclosure notice",
-                            tint = BloodRedPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "18+ BDSM Application • Submissive Sanctuary for Direct Access to Your Dom / Master",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = BloodRedDeep,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
                 }
             }
 
@@ -228,7 +166,7 @@ fun OnboardingScreen(
                         if (slide.drawableRes != null) {
                             Image(
                                 painter = painterResource(id = slide.drawableRes),
-                                contentDescription = slide.title,
+                                contentDescription = slide.contentDescription,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -240,38 +178,14 @@ fun OnboardingScreen(
                     Spacer(modifier = Modifier.height(22.dp))
 
                     Text(
-                        text = slide.title,
-                        style = MaterialTheme.typography.headlineLarge,
+                        text = slide.description,
+                        style = MaterialTheme.typography.titleMedium,
                         color = InkCharcoal,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = slide.subtitle,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = InkMuted,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .testTag("onboarding_slide_description_$page")
                     )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Surface(
-                        shape = CircleShape,
-                        color = SoftBlushSurface,
-                        border = BorderStroke(1.dp, BloodRedPrimary.copy(alpha = 0.25f))
-                    ) {
-                        Text(
-                            text = slide.disclosureNote,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BloodRedPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                        )
-                    }
                 }
             }
 
@@ -327,7 +241,7 @@ fun OnboardingScreen(
                         } else {
                             stringResource(id = R.string.onboarding_next)
                         },
-                        icon = if (isLast) Icons.Filled.VerifiedUser else Icons.AutoMirrored.Filled.ArrowForward,
+                        icon = if (isLast) Icons.Filled.Check else Icons.AutoMirrored.Filled.ArrowForward,
                         testTag = if (isLast) "onboarding_finish_button" else "onboarding_next_button",
                         modifier = Modifier.weight(if (pagerState.currentPage > 0) 0.58f else 1f),
                         onClick = {
@@ -355,7 +269,6 @@ private fun OnboardingVectorArt(mode: Int) {
     ) {
         val center = Offset(size.width / 2f, size.height / 2f)
         if (mode == 1) {
-            // Self-Focus Rings (Wants, Desires, Kinks & Growth)
             listOf(180f, 136f, 92f).forEachIndexed { idx, r ->
                 drawCircle(
                     color = BloodRedPrimary.copy(alpha = 0.14f + idx * 0.18f),
@@ -385,7 +298,6 @@ private fun OnboardingVectorArt(mode: Int) {
                 cornerRadius = CornerRadius(10f, 10f)
             )
         } else {
-            // Anonymous Progress Bars (No Profiles Exposed)
             val barWidth = 42f
             val gap = 28f
             val heights = listOf(90f, 145f, 185f, 125f)

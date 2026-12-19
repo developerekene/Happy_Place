@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -39,16 +37,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.devekene.happyplace.data.local.AppGateState
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
 import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
-import com.devekene.happyplace.ui.theme.ChampagneGold
-import com.devekene.happyplace.ui.theme.ObsidianPlum
-import com.devekene.happyplace.ui.theme.RoseGoldPrimary
-import com.devekene.happyplace.ui.theme.VelvetOutline
-import com.devekene.happyplace.ui.theme.VelvetSurface
+import com.devekene.happyplace.ui.theme.BloodRedPrimary
+import com.devekene.happyplace.ui.theme.HairlineOutline
+import com.devekene.happyplace.ui.theme.InkCharcoal
+import com.devekene.happyplace.ui.theme.InkMuted
+import com.devekene.happyplace.ui.theme.PureWhite
+import com.devekene.happyplace.ui.theme.SoftBlushSurface
 import com.devekene.happyplace.ui.theme.VerifiedEmerald
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -57,8 +57,6 @@ import java.util.Locale
 @Composable
 fun SettingsTab(
     gateState: AppGateState,
-    keyFingerprint: String,
-    lastSyncedAction: String,
     onUpdatePrivacySettings: (
         privateMode: Boolean?,
         screenshotProtection: Boolean?,
@@ -68,7 +66,7 @@ fun SettingsTab(
     onLockSanctuary: () -> Unit
 ) {
     val context = LocalContext.current
-    val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault()) }
+    val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
 
     var locationPermissionGranted by remember {
         mutableStateOf(
@@ -93,8 +91,8 @@ fun SettingsTab(
             .fillMaxSize()
             .statusBarsPadding()
             .testTag("settings_tab"),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
@@ -102,49 +100,51 @@ fun SettingsTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = "Security & Settings",
+                    text = "Settings",
                     style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = InkCharcoal,
+                    fontWeight = FontWeight.Bold
                 )
 
-                // Privacy & Screen Shield Card
+                // Privacy & Discretion Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = VelvetSurface),
-                    border = BorderStroke(1.dp, VelvetOutline)
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Privacy & Discretion Controls",
+                            text = "Privacy",
                             style = MaterialTheme.typography.titleMedium,
-                            color = ChampagneGold
+                            color = BloodRedPrimary,
+                            fontWeight = FontWeight.SemiBold
                         )
 
                         SettingToggleRow(
-                            title = "Private Sanctuary Mode",
-                            subtitle = "Hide profile from public regional browsing",
+                            title = "Private Mode",
+                            subtitle = "Keep your details visible only to you and Master",
                             checked = gateState.privateModeEnabled,
                             onCheckedChange = { onUpdatePrivacySettings(it, null, null, null) },
                             tag = "settings_private_mode_switch"
                         )
 
                         SettingToggleRow(
-                            title = "App-Switcher Privacy Shield",
-                            subtitle = "Obscure sanctuary content automatically when switching apps",
+                            title = "Hide Screen When Switching Apps",
+                            subtitle = "Cover the app automatically when you leave it",
                             checked = gateState.screenshotProtectionEnabled,
                             onCheckedChange = { onUpdatePrivacySettings(null, it, null, null) },
                             tag = "settings_screenshot_switch"
                         )
 
                         SettingToggleRow(
-                            title = "Hide Approximate Distance",
-                            subtitle = "Show neighborhood name only instead of kilometer distance",
+                            title = "Hide Distance",
+                            subtitle = "Show only your city instead of exact distance",
                             checked = gateState.hideDistanceEnabled,
                             onCheckedChange = { onUpdatePrivacySettings(null, null, it, null) },
                             tag = "settings_hide_distance_switch"
@@ -155,8 +155,8 @@ fun SettingsTab(
                 // Location Permission Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = VelvetSurface),
-                    border = BorderStroke(1.dp, VelvetOutline)
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -166,25 +166,26 @@ fun SettingsTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = ChampagneGold)
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = BloodRedPrimary)
                             Text(
-                                text = "Location Permission for Memory Tagging",
+                                text = "Location for Memories",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = ChampagneGold
+                                color = BloodRedPrimary,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                         Text(
                             text = if (locationPermissionGranted) {
-                                "Foreground location permission is active for tagging memories."
+                                "Location access is turned on for tagging your private memories."
                             } else {
-                                "Foreground location permission is currently disabled."
+                                "Turn on location if you want to pin places on your memories."
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (locationPermissionGranted) VerifiedEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (locationPermissionGranted) VerifiedEmerald else InkMuted
                         )
                         if (!locationPermissionGranted) {
                             SanctuaryOutlinedButton(
-                                text = "Grant Foreground Location",
+                                text = "Allow Location",
                                 icon = Icons.Filled.LocationOn,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
@@ -200,95 +201,79 @@ fun SettingsTab(
                     }
                 }
 
-                // Hardware Keystore & Biometric Lock Card
+                // Signed Agreement Summary Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = VelvetSurface),
-                    border = BorderStroke(1.dp, VelvetOutline)
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Key, contentDescription = null, tint = ChampagneGold)
+                            Icon(Icons.Filled.Gavel, contentDescription = null, tint = BloodRedPrimary)
                             Text(
-                                text = "Biometric Lock & AES-256 Vault",
+                                text = "Your Signed Agreement",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = ChampagneGold
+                                color = BloodRedPrimary,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Text(
-                            text = "Key Fingerprint: $keyFingerprint",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (gateState.biometricEnrolled) {
-                                "Login Method: Email/Google + Biometric Quick-Unlock"
-                            } else {
-                                "Login Method: Email/Password or Google (Redux Store)"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = VerifiedEmerald
-                        )
-                        Text(
-                            text = "Simulated Backend: Redux Store (Room + DataStore) • Sync: $lastSyncedAction",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        SanctuaryPrimaryButton(
-                            text = "Sign Out to Login Screen",
-                            icon = Icons.Filled.Lock,
-                            testTag = "settings_lock_now_button",
-                            onClick = onLockSanctuary
-                        )
-                    }
-                }
-
-                // One-time Compliance Receipts (Agreement completed once)
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = VelvetSurface),
-                    border = BorderStroke(1.dp, VelvetOutline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Filled.Gavel, contentDescription = null, tint = ChampagneGold)
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = VerifiedEmerald)
                             Text(
-                                text = "Signed Disclosure Agreement",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ChampagneGold
-                            )
-                        }
-                        Text(
-                            text = "Agreement Initials: ${gateState.agreementInitials.ifBlank { "Signed" }}\n" +
-                                "Signed At: ${if (gateState.agreementSignedAt > 0L) dateFormatter.format(Date(gateState.agreementSignedAt)) else "Verified"}\n" +
-                                "Signature Digest: ${gateState.agreementSignatureHash.take(24)}…" +
-                                if (gateState.agreementPdfPath.isNotBlank()) "\nPDF Copy: ${gateState.agreementPdfPath}" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Filled.Policy, contentDescription = null, tint = VerifiedEmerald)
-                            Text(
-                                text = "18+ Disclosure Agreement & Terms Verified",
+                                text = "Signed by ${gateState.agreementInitials.ifBlank { "You" }}" +
+                                    if (gateState.agreementSignedAt > 0L) " on ${dateFormatter.format(Date(gateState.agreementSignedAt))}" else "",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = VerifiedEmerald
                             )
                         }
+                        if (gateState.agreementPdfPath.isNotBlank()) {
+                            Text(
+                                text = "PDF copy saved to ${gateState.agreementPdfPath}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMuted
+                            )
+                        }
+                    }
+                }
+
+                // Account Sign Out Card
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Account",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = BloodRedPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (gateState.registeredEmail.isNotBlank()) {
+                            Text(
+                                text = "Signed in as ${gateState.registeredEmail}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = InkMuted
+                            )
+                        }
+                        SanctuaryPrimaryButton(
+                            text = "Sign Out",
+                            icon = Icons.AutoMirrored.Filled.Logout,
+                            testTag = "settings_lock_now_button",
+                            onClick = onLockSanctuary
+                        )
                     }
                 }
             }
@@ -312,21 +297,22 @@ private fun SettingToggleRow(
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleSmall,
+                color = InkCharcoal,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = ObsidianPlum,
-                checkedTrackColor = RoseGoldPrimary
+                checkedThumbColor = PureWhite,
+                checkedTrackColor = BloodRedPrimary
             ),
             modifier = Modifier.testTag(tag)
         )

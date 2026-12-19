@@ -22,16 +22,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -40,35 +44,30 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -79,21 +78,17 @@ import androidx.core.content.ContextCompat
 import coil.compose.rememberAsyncImagePainter
 import com.devekene.happyplace.R
 import com.devekene.happyplace.data.local.AnonymousSubProgressEntity
-import com.devekene.happyplace.data.local.AppGateState
 import com.devekene.happyplace.data.local.ChatThreadSummary
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
 import com.devekene.happyplace.data.local.MemoryTagEntity
 import com.devekene.happyplace.data.local.SelfFocusCategory
 import com.devekene.happyplace.data.local.SelfFocusEntryEntity
 import com.devekene.happyplace.data.local.UserProfileEntity
+import com.devekene.happyplace.store.MasterChatReadiness
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
 import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
-import com.devekene.happyplace.ui.components.SecurityBadgeChip
 import com.devekene.happyplace.ui.theme.BloodRedContainer
-import com.devekene.happyplace.ui.theme.BloodRedDeep
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
-import com.devekene.happyplace.ui.theme.CrimsonAlert
-import com.devekene.happyplace.ui.theme.CrimsonAlertContainer
 import com.devekene.happyplace.ui.theme.HairlineOutline
 import com.devekene.happyplace.ui.theme.InkCharcoal
 import com.devekene.happyplace.ui.theme.InkMuted
@@ -109,24 +104,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class DashboardSection(val label: String) {
-    MASTER("My Master"),
-    SELF_FOCUS("My Growth"),
-    ANON_PROGRESS("Sub Progress"),
-    MEMORIES("Memories")
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardTab(
-    gateState: AppGateState,
     userProfile: UserProfileEntity?,
+    masterReadiness: MasterChatReadiness,
     selfFocusEntries: List<SelfFocusEntryEntity>,
     anonymousSubProgress: List<AnonymousSubProgressEntity>,
     masterDirectives: List<MasterDirectiveEntity>,
     chatThreads: List<ChatThreadSummary>,
     memories: List<MemoryTagEntity>,
     onOpenMasterChat: () -> Unit,
+    onNavigateToProfile: () -> Unit,
     onAddSelfFocusEntry: (
         category: SelfFocusCategory,
         title: String,
@@ -148,719 +137,463 @@ fun DashboardTab(
     ) -> Unit,
     onDeleteMemory: (Long) -> Unit
 ) {
-    var selectedSectionIndex by remember { mutableIntStateOf(0) }
-    val activeSection = DashboardSection.entries[selectedSectionIndex]
     var selectedFocusFilter by remember { mutableStateOf<SelfFocusCategory?>(null) }
-    var showSelfFocusDialog by remember { mutableStateOf(false) }
+    var dialogInitialCategory by remember { mutableStateOf<SelfFocusCategory?>(null) }
     var showMemoryDialog by remember { mutableStateOf(false) }
-
-    val isFullyVerified = gateState.agreementSigned && gateState.accountCreated
-    val totalFocusItems = selfFocusEntries.size + masterDirectives.size
-    val completedFocusItems = selfFocusEntries.count { it.isCompleted } + masterDirectives.count { it.isCompleted }
-    val personalCompletionPercent = if (totalFocusItems == 0) 0 else (completedFocusItems * 100) / totalFocusItems
 
     val filteredFocusEntries = remember(selfFocusEntries, selectedFocusFilter) {
         if (selectedFocusFilter == null) selfFocusEntries
         else selfFocusEntries.filter { it.category == selectedFocusFilter?.name }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        floatingActionButton = {
-            if (isFullyVerified) {
-                when (activeSection) {
-                    DashboardSection.SELF_FOCUS -> {
-                        FloatingActionButton(
-                            onClick = { showSelfFocusDialog = true },
-                            containerColor = BloodRedPrimary,
-                            contentColor = PureWhite,
-                            modifier = Modifier.testTag("fab_add_self_focus")
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = "Add want, desire, kink, or development goal")
-                        }
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .testTag("dashboard_tab"),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 1. Clean Submissive Sanctuary Header
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Welcome, ${userProfile?.displayName?.ifBlank { "Submissive" } ?: "Submissive"}",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = InkCharcoal,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Your private space for submission, personal desires, and Master.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkMuted
+                )
+            }
+        }
+
+        // 2. Step 1: Connect with Master (Gated on KYC, Profile, Kinks, Protocols, Sexual Fantasies)
+        item {
+            MasterConnectionCard(
+                readiness = masterReadiness,
+                lastPreview = chatThreads.firstOrNull()?.lastPreview,
+                onOpenMasterChat = onOpenMasterChat,
+                onGoToProfile = onNavigateToProfile,
+                onOpenAddCategory = { cat -> dialogInitialCategory = cat }
+            )
+        }
+
+        // 3. Step 2: My Kinks, Protocols & Sexual Fantasies
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "My Kinks, Protocols & Fantasies",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = InkCharcoal,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Explore your submission openly—record your kinks, rules, and sexual fantasies.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted
+                        )
                     }
-                    DashboardSection.MEMORIES -> {
-                        FloatingActionButton(
-                            onClick = { showMemoryDialog = true },
-                            containerColor = BloodRedPrimary,
-                            contentColor = PureWhite,
-                            modifier = Modifier.testTag("fab_tag_memory")
-                        ) {
-                            Icon(Icons.Filled.AddLocationAlt, contentDescription = "Tag a location memory")
-                        }
+                    TextButton(
+                        onClick = { dialogInitialCategory = SelfFocusCategory.KINK },
+                        modifier = Modifier.testTag("self_focus_add_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Add entry",
+                            tint = BloodRedPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(" Add", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
                     }
-                    else -> Unit
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedFocusFilter == null,
+                            onClick = { selectedFocusFilter = null },
+                            label = { Text("All (${selfFocusEntries.size})") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BloodRedPrimary,
+                                selectedLabelColor = PureWhite
+                            )
+                        )
+                    }
+                    items(SelfFocusCategory.entries) { cat ->
+                        val count = selfFocusEntries.count { it.category == cat.name }
+                        FilterChip(
+                            selected = selectedFocusFilter == cat,
+                            onClick = { selectedFocusFilter = cat },
+                            label = { Text("${cat.label} ($count)") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BloodRedPrimary,
+                                selectedLabelColor = PureWhite
+                            ),
+                            modifier = Modifier.testTag("focus_filter_${cat.name.lowercase()}")
+                        )
+                    }
                 }
             }
         }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(innerPadding)
-                .testTag("dashboard_tab"),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+
+        if (filteredFocusEntries.isEmpty()) {
             item {
-                Column(
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 600.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .widthIn(max = 600.dp)
                 ) {
-                    Text(
-                        text = "Happy Place Sanctuary",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = InkCharcoal
-                    )
-                    Text(
-                        text = "Welcome, ${userProfile?.displayName ?: "Submissive"} • Focus on yourself & your Master dynamic",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InkMuted
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecurityBadgeChip(
-                            label = "18+ BDSM Sanctuary",
-                            icon = Icons.Filled.VerifiedUser,
-                            tint = BloodRedPrimary,
-                            containerColor = BloodRedContainer
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Start building your submissive journal",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = InkCharcoal,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        SecurityBadgeChip(
-                            label = "Profiles Hidden",
-                            icon = Icons.Filled.VisibilityOff,
-                            tint = VerifiedEmerald,
-                            containerColor = VerifiedEmeraldContainer
+                        Text(
+                            text = "Add at least one kink, one protocol, and one sexual fantasy so Master understands your desires and limits.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted
                         )
-                    }
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(DashboardSection.entries.size) { idx ->
-                            val section = DashboardSection.entries[idx]
-                            FilterChip(
-                                selected = activeSection == section,
-                                onClick = { selectedSectionIndex = idx },
-                                label = { Text(section.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = BloodRedPrimary,
-                                    selectedLabelColor = PureWhite
-                                ),
-                                modifier = Modifier.testTag("dashboard_chip_${section.name.lowercase()}")
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            QuickAddPill(
+                                label = "+ Add a Kink",
+                                testTag = "quick_add_kink_button",
+                                onClick = { dialogInitialCategory = SelfFocusCategory.KINK }
+                            )
+                            QuickAddPill(
+                                label = "+ Add a Protocol",
+                                testTag = "quick_add_protocol_button",
+                                onClick = { dialogInitialCategory = SelfFocusCategory.PROTOCOL }
+                            )
+                            QuickAddPill(
+                                label = "+ Add a Fantasy",
+                                testTag = "quick_add_fantasy_button",
+                                onClick = { dialogInitialCategory = SelfFocusCategory.FANTASY }
                             )
                         }
                     }
                 }
             }
+        } else {
+            items(filteredFocusEntries, key = { it.id }) { entry ->
+                SelfFocusItemCard(
+                    entry = entry,
+                    onToggle = { onToggleSelfFocusCompleted(entry) },
+                    onDelete = { onDeleteSelfFocusEntry(entry.id) }
+                )
+            }
+        }
 
-            if (!isFullyVerified) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = CrimsonAlertContainer),
-                        border = BorderStroke(1.dp, CrimsonAlert),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 600.dp)
+        // 4. Step 3: Today's Guidance from Master
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Today's Guidance from Master",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = InkCharcoal,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Daily practices to stay grounded, obedient, and mindful of your needs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
+                )
+            }
+        }
+
+        items(masterDirectives, key = { it.id }) { directive ->
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (directive.isCompleted) VerifiedEmeraldContainer else SoftBlushSurface
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (directive.isCompleted) VerifiedEmerald.copy(alpha = 0.45f) else HairlineOutline
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .clickable { onToggleMasterDirectiveCompleted(directive) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        imageVector = if (directive.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                        contentDescription = if (directive.isCompleted) "Completed" else "Mark complete",
+                        tint = if (directive.isCompleted) VerifiedEmerald else BloodRedPrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Sanctuary Access Locked",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = CrimsonAlert
-                            )
-                            Text(
-                                text = "Sign the 18+ BDSM disclosure agreement and sign in to access Master directives and your self-focus studio.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = InkCharcoal
-                            )
-                        }
+                        Text(
+                            text = directive.category,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BloodRedPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = directive.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = InkCharcoal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = directive.guidance,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted
+                        )
                     }
                 }
-            } else {
-                when (activeSection) {
-                    DashboardSection.MASTER -> {
-                        item {
-                            val masterThread = chatThreads.firstOrNull()
-                            Card(
-                                shape = RoundedCornerShape(22.dp),
-                                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
-                                border = BorderStroke(1.5.dp, BloodRedPrimary.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
+            }
+        }
+
+        // 5. Step 4: Fellow Submissives' Progress (Anonymous Only)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Fellow Submissives' Progress",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = InkCharcoal,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Only anonymous progress is shown—never names, photos, or profiles.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted
+                    )
+                }
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("anon_progress_carousel")
+                ) {
+                    items(anonymousSubProgress, key = { it.id }) { peer ->
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                            border = BorderStroke(1.dp, HairlineOutline),
+                            modifier = Modifier.width(250.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = BloodRedPrimary,
-                                            modifier = Modifier.size(62.dp)
-                                        ) {
-                                            Image(
-                                                painter = painterResource(id = R.drawable.img_happy_place_emblem),
-                                                contentDescription = "Master emblem",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .clip(RoundedCornerShape(18.dp))
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Master (Your Dom)",
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = InkCharcoal,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "Direct 1-on-1 BDSM Guidance & Protocols",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = BloodRedPrimary,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = masterThread?.lastPreview
-                                            ?: "Your private AES-256 encrypted channel directly to Master. Share your check-ins, desires, kinks, and development reflections anytime.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = InkMuted,
-                                        maxLines = 3
-                                    )
-
-                                    SanctuaryPrimaryButton(
-                                        text = "Message Master (AES-256 Encrypted)",
-                                        icon = Icons.Filled.Lock,
-                                        testTag = "home_message_master_button",
-                                        onClick = onOpenMasterChat
-                                    )
-                                }
-                            }
-                        }
-
-                        item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "Master's Directives & Protocols",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = InkCharcoal
-                                )
-                                Text(
-                                    text = "Complete your protocols and update your personal growth journey.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkMuted
-                                )
-                            }
-                        }
-
-                        items(masterDirectives, key = { it.id }) { directive ->
-                            Card(
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (directive.isCompleted) VerifiedEmeraldContainer else SoftBlushSurface
-                                ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (directive.isCompleted) VerifiedEmerald.copy(alpha = 0.45f) else HairlineOutline
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                                    .clickable { onToggleMasterDirectiveCompleted(directive) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Icon(
-                                        imageVector = if (directive.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                        contentDescription = if (directive.isCompleted) "Completed" else "Mark complete",
-                                        tint = if (directive.isCompleted) VerifiedEmerald else BloodRedPrimary,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = directive.category.uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = BloodRedPrimary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = directive.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = InkCharcoal,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = directive.guidance,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = InkMuted
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    DashboardSection.SELF_FOCUS -> {
-                        item {
-                            Card(
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
-                                border = BorderStroke(1.dp, HairlineOutline),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = BloodRedPrimary)
-                                            Text(
-                                                text = "Your Self-Focus Studio",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = InkCharcoal,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        Text(
-                                            text = "$personalCompletionPercent% Progress",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = BloodRedPrimary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { personalCompletionPercent / 100f },
-                                        color = BloodRedPrimary,
-                                        trackColor = SoftBlushElevated,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(7.dp)
-                                            .clip(CircleShape)
-                                    )
-                                    Text(
-                                        text = "Center on yourself—map your wants, desires, kinks, boundaries, and personal development goals privately.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = InkMuted
-                                    )
-                                    SanctuaryPrimaryButton(
-                                        text = "Add Want, Desire, Kink or Goal",
-                                        icon = Icons.Filled.Add,
-                                        testTag = "self_focus_add_button",
-                                        onClick = { showSelfFocusDialog = true }
-                                    )
-                                }
-                            }
-                        }
-
-                        item {
-                            LazyRow(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                item {
-                                    FilterChip(
-                                        selected = selectedFocusFilter == null,
-                                        onClick = { selectedFocusFilter = null },
-                                        label = { Text("All") },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = BloodRedPrimary,
-                                            selectedLabelColor = PureWhite
-                                        )
-                                    )
-                                }
-                                items(SelfFocusCategory.entries) { cat ->
-                                    FilterChip(
-                                        selected = selectedFocusFilter == cat,
-                                        onClick = { selectedFocusFilter = cat },
-                                        label = { Text(cat.label) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = BloodRedPrimary,
-                                            selectedLabelColor = PureWhite
-                                        ),
-                                        modifier = Modifier.testTag("focus_filter_${cat.name.lowercase()}")
-                                    )
-                                }
-                            }
-                        }
-
-                        items(filteredFocusEntries, key = { it.id }) { entry ->
-                            val categoryLabel = SelfFocusCategory.entries
-                                .firstOrNull { it.name == entry.category }?.label ?: entry.category
-                            Card(
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (entry.isCompleted) VerifiedEmeraldContainer else SoftBlushSurface
-                                ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (entry.isCompleted) VerifiedEmerald.copy(alpha = 0.4f) else HairlineOutline
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = BloodRedContainer
-                                            ) {
-                                                Text(
-                                                    text = categoryLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = BloodRedPrimary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = SoftBlushElevated
-                                            ) {
-                                                Text(
-                                                    text = entry.focusLevel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = InkMuted,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                        Row {
-                                            IconButton(onClick = { onToggleSelfFocusCompleted(entry) }) {
-                                                Icon(
-                                                    imageVector = if (entry.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                                    contentDescription = "Toggle milestone complete",
-                                                    tint = if (entry.isCompleted) VerifiedEmerald else BloodRedPrimary
-                                                )
-                                            }
-                                            IconButton(onClick = { onDeleteSelfFocusEntry(entry.id) }) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.DeleteOutline,
-                                                    contentDescription = "Delete self-focus entry",
-                                                    tint = InkMuted
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Text(
-                                        text = entry.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = InkCharcoal,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = entry.reflectionNote,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = InkMuted
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    DashboardSection.ANON_PROGRESS -> {
-                        item {
-                            Card(
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = BloodRedContainer),
-                                border = BorderStroke(1.dp, BloodRedPrimary.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                                    .testTag("anon_progress_privacy_banner")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Shield,
-                                        contentDescription = "Anonymous progress rule",
-                                        tint = BloodRedPrimary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = "Progress Only — Zero Peer Profiles",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = BloodRedDeep,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "To keep every submissive focused on themselves and safe, no profiles, names, photos, or handles of other submissives are ever shown—only anonymized development progress.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = InkCharcoal
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // User's own anonymized standing
-                        item {
-                            Card(
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = VerifiedEmeraldContainer),
-                                border = BorderStroke(1.dp, VerifiedEmerald.copy(alpha = 0.40f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Your Anonymous Progress",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = VerifiedEmerald,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "$personalCompletionPercent%",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = VerifiedEmerald,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { personalCompletionPercent / 100f },
-                                        color = VerifiedEmerald,
-                                        trackColor = PureWhite,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(7.dp)
-                                            .clip(CircleShape)
-                                    )
-                                    Text(
-                                        text = "$completedFocusItems of $totalFocusItems wants, desires, kinks & protocols completed",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = InkCharcoal
-                                    )
-                                }
-                            }
-                        }
-
-                        items(anonymousSubProgress, key = { it.id }) { peer ->
-                            Card(
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
-                                border = BorderStroke(1.dp, HairlineOutline),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 600.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.TrendingUp,
-                                                contentDescription = null,
-                                                tint = BloodRedPrimary
-                                            )
-                                            Column {
-                                                Text(
-                                                    text = peer.anonymousCode,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = InkCharcoal,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = "Profile Hidden • ${peer.updatedLabel}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = InkMuted
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = BloodRedContainer
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.LocalFireDepartment,
-                                                    contentDescription = null,
-                                                    tint = BloodRedPrimary,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Text(
-                                                    text = "${peer.streakDays}d streak",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = BloodRedPrimary,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Text(
-                                        text = peer.milestoneTitle,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = InkCharcoal,
-                                        fontWeight = FontWeight.Medium
-                                    )
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = peer.focusArea,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = InkMuted
-                                        )
-                                        Text(
-                                            text = "${peer.completionPercent}%",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = BloodRedPrimary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-
-                                    LinearProgressIndicator(
-                                        progress = { peer.completionPercent / 100f },
-                                        color = BloodRedPrimary,
-                                        trackColor = SoftBlushElevated,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(CircleShape)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    DashboardSection.MEMORIES -> {
-                        item {
-                            SanctuaryPrimaryButton(
-                                text = "Tag New Memory with Location",
-                                icon = Icons.Filled.AddLocationAlt,
-                                testTag = "memories_add_button",
-                                modifier = Modifier.widthIn(max = 600.dp),
-                                onClick = { showMemoryDialog = true }
-                            )
-                        }
-
-                        if (memories.isEmpty()) {
-                            item {
-                                Card(
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
-                                    border = BorderStroke(1.dp, HairlineOutline),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 600.dp)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(22.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            Icons.Filled.LocationOn,
+                                            imageVector = Icons.Filled.TrendingUp,
                                             contentDescription = null,
                                             tint = BloodRedPrimary,
-                                            modifier = Modifier.size(36.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "No Location-Tagged Memories Yet",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = InkCharcoal
-                                        )
-                                        Text(
-                                            text = "Tag personal memories, aftercare reflections, or meaningful milestones with location coordinates.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = InkMuted
+                                            text = peer.anonymousCode,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = InkCharcoal,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = BloodRedContainer
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.LocalFireDepartment,
+                                                contentDescription = null,
+                                                tint = BloodRedPrimary,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = "${peer.streakDays}d",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = BloodRedPrimary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                 }
-                            }
-                        } else {
-                            items(memories, key = { it.id }) { memory ->
-                                MemoryCard(memory = memory, onDelete = { onDeleteMemory(memory.id) })
+                                Text(
+                                    text = peer.milestoneTitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkCharcoal,
+                                    maxLines = 2
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = peer.updatedLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InkMuted
+                                    )
+                                    Text(
+                                        text = "${peer.completionPercent}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = BloodRedPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { peer.completionPercent / 100f },
+                                    color = BloodRedPrimary,
+                                    trackColor = SoftBlushElevated,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(CircleShape)
+                                )
                             }
                         }
                     }
                 }
             }
         }
+
+        // 6. Step 5: Private Location-Tagged Memories
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "My Private Memories",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = InkCharcoal,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Save meaningful moments and aftercare reflections with a location tag.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted
+                    )
+                }
+                TextButton(
+                    onClick = { showMemoryDialog = true },
+                    modifier = Modifier.testTag("memories_add_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AddLocationAlt,
+                        contentDescription = "Add memory",
+                        tint = BloodRedPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(" Add", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        if (memories.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.LocationOn,
+                            contentDescription = null,
+                            tint = BloodRedPrimary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = "No memories saved yet. Tap Add above to keep a private moment with its location.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted
+                        )
+                    }
+                }
+            }
+        } else {
+            items(memories, key = { it.id }) { memory ->
+                MemoryCard(memory = memory, onDelete = { onDeleteMemory(memory.id) })
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
     }
 
-    if (showSelfFocusDialog) {
+    dialogInitialCategory?.let { initialCat ->
         AddSelfFocusDialog(
-            onDismiss = { showSelfFocusDialog = false },
+            initialCategory = initialCat,
+            onDismiss = { dialogInitialCategory = null },
             onSave = { category, title, note, focusLevel ->
                 onAddSelfFocusEntry(category, title, note, focusLevel)
-                showSelfFocusDialog = false
+                dialogInitialCategory = null
             }
         )
     }
@@ -876,9 +609,314 @@ fun DashboardTab(
     }
 }
 
+@Composable
+private fun MasterConnectionCard(
+    readiness: MasterChatReadiness,
+    lastPreview: String?,
+    onOpenMasterChat: () -> Unit,
+    onGoToProfile: () -> Unit,
+    onOpenAddCategory: (SelfFocusCategory) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+        border = BorderStroke(
+            width = 1.5.dp,
+            color = if (readiness.isReady) BloodRedPrimary else BloodRedPrimary.copy(alpha = 0.35f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+            .testTag("master_connection_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = BloodRedPrimary,
+                    modifier = Modifier.size(60.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_happy_place_emblem),
+                        contentDescription = "Master emblem",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(18.dp))
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (readiness.isReady) "Connect with Master" else "Prepare to Meet Master",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = InkCharcoal,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (readiness.isReady) {
+                            "All 5 steps complete • Direct chat unlocked"
+                        } else {
+                            "${readiness.completedSteps} of ${readiness.totalSteps} steps completed"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (readiness.isReady) VerifiedEmerald else BloodRedPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (readiness.isReady) {
+                Text(
+                    text = lastPreview
+                        ?: "Your private conversation with Master is ready. Check in, share your thoughts, or ask for guidance.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkMuted,
+                    maxLines = 3
+                )
+                SanctuaryPrimaryButton(
+                    text = "Start Conversation with Master",
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    testTag = "home_message_master_button",
+                    onClick = onOpenMasterChat
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { readiness.completedSteps.toFloat() / readiness.totalSteps.toFloat() },
+                    color = BloodRedPrimary,
+                    trackColor = PureWhite,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(CircleShape)
+                )
+
+                Text(
+                    text = "Complete these 5 steps to unlock your private conversation with Master:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReadinessStepRow(
+                        label = "18+ Identity Verification (KYC)",
+                        done = readiness.kycCompleted,
+                        testTag = "readiness_step_kyc",
+                        onClick = onGoToProfile
+                    )
+                    ReadinessStepRow(
+                        label = "Complete All Profile Information",
+                        done = readiness.profileCompleted,
+                        testTag = "readiness_step_profile",
+                        onClick = onGoToProfile
+                    )
+                    ReadinessStepRow(
+                        label = "Add Your Kinks",
+                        done = readiness.kinksAdded,
+                        testTag = "readiness_step_kinks",
+                        onClick = { onOpenAddCategory(SelfFocusCategory.KINK) }
+                    )
+                    ReadinessStepRow(
+                        label = "Add Your Protocols",
+                        done = readiness.protocolsAdded,
+                        testTag = "readiness_step_protocols",
+                        onClick = { onOpenAddCategory(SelfFocusCategory.PROTOCOL) }
+                    )
+                    ReadinessStepRow(
+                        label = "Add Your Sexual Fantasies",
+                        done = readiness.fantasiesAdded,
+                        testTag = "readiness_step_fantasies",
+                        onClick = { onOpenAddCategory(SelfFocusCategory.FANTASY) }
+                    )
+                }
+
+                SanctuaryOutlinedButton(
+                    text = "Message Master (${readiness.completedSteps}/${readiness.totalSteps} Ready)",
+                    icon = Icons.Filled.Lock,
+                    testTag = "home_message_master_button",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenMasterChat
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadinessStepRow(
+    label: String,
+    done: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (done) VerifiedEmeraldContainer else PureWhite,
+        border = BorderStroke(
+            1.dp,
+            if (done) VerifiedEmerald.copy(alpha = 0.35f) else HairlineOutline
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !done, onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = if (done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = if (done) "Completed" else "Pending",
+                tint = if (done) VerifiedEmerald else BloodRedPrimary,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (done) VerifiedEmerald else InkCharcoal,
+                fontWeight = if (done) FontWeight.SemiBold else FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            if (!done) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Complete step",
+                    tint = BloodRedPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAddPill(
+    label: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = PureWhite,
+        border = BorderStroke(1.dp, BloodRedPrimary.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = BloodRedPrimary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun SelfFocusItemCard(
+    entry: SelfFocusEntryEntity,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val categoryLabel = SelfFocusCategory.entries
+        .firstOrNull { it.name == entry.category }?.label ?: entry.category
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (entry.isCompleted) VerifiedEmeraldContainer else SoftBlushSurface
+        ),
+        border = BorderStroke(
+            1.dp,
+            if (entry.isCompleted) VerifiedEmerald.copy(alpha = 0.4f) else HairlineOutline
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = BloodRedContainer
+                    ) {
+                        Text(
+                            text = categoryLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BloodRedPrimary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = SoftBlushElevated
+                    ) {
+                        Text(
+                            text = entry.focusLevel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkMuted,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Row {
+                    IconButton(onClick = onToggle) {
+                        Icon(
+                            imageVector = if (entry.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                            contentDescription = "Mark complete",
+                            tint = if (entry.isCompleted) VerifiedEmerald else BloodRedPrimary
+                        )
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "Delete item",
+                            tint = InkMuted
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = InkCharcoal,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (entry.reflectionNote.isNotBlank()) {
+                Text(
+                    text = entry.reflectionNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddSelfFocusDialog(
+    initialCategory: SelfFocusCategory,
     onDismiss: () -> Unit,
     onSave: (
         category: SelfFocusCategory,
@@ -887,19 +925,36 @@ private fun AddSelfFocusDialog(
         focusLevel: String
     ) -> Unit
 ) {
-    var selectedCategory by remember { mutableStateOf(SelfFocusCategory.WANT) }
+    var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var title by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val levels = listOf("Curious", "Exploring", "Deepening", "Committed")
     var selectedLevel by remember { mutableStateOf("Exploring") }
 
+    val suggestions = when (selectedCategory) {
+        SelfFocusCategory.KINK -> listOf("Sensory Play", "Rope & Restraint", "Praise & Devotion", "Obedience Training")
+        SelfFocusCategory.PROTOCOL -> listOf("Evening Kneeling Check-In", "Ask Permission First", "Daily Gratitude Note")
+        SelfFocusCategory.FANTASY -> listOf("Blindfolded Surrender", "Guided Pleasure Scene", "Devoted Service Roleplay")
+        SelfFocusCategory.WANT -> listOf("Consistent Guidance", "Gentle Aftercare", "Clear Expectations")
+        SelfFocusCategory.DEVELOPMENT -> listOf("Speaking My Limits Clearly", "Staying Present in Subspace")
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = PureWhite,
-        title = { Text("Add to Self-Focus Studio", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                text = "Add to Your Submission Space",
+                color = BloodRedPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Category", style = MaterialTheme.typography.labelLarge, color = InkCharcoal)
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Choose a category", style = MaterialTheme.typography.labelLarge, color = InkCharcoal)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -917,23 +972,60 @@ private fun AddSelfFocusDialog(
                     }
                 }
 
+                Text("Quick ideas (tap to fill)", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    suggestions.forEach { suggestion ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = SoftBlushSurface,
+                            border = BorderStroke(1.dp, HairlineOutline),
+                            modifier = Modifier.clickable { title = suggestion }
+                        ) {
+                            Text(
+                                text = suggestion,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkCharcoal,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Title (Want, Desire, Kink, or Goal)") },
+                    label = { Text("What would you like to add?") },
+                    placeholder = { Text("e.g. ${suggestions.first()}") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = BloodRedPrimary,
+                        unfocusedBorderColor = HairlineOutline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_focus_title_input")
                 )
 
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Personal Reflection / Notes for Yourself & Master") },
+                    label = { Text("Describe it for yourself & Master") },
                     minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = BloodRedPrimary,
+                        unfocusedBorderColor = HairlineOutline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_focus_note_input")
                 )
 
-                Text("Focus Stage", style = MaterialTheme.typography.labelLarge, color = InkCharcoal)
+                HorizontalDivider(color = HairlineOutline)
+
+                Text("How ready do you feel?", style = MaterialTheme.typography.labelLarge, color = InkCharcoal)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -959,10 +1051,11 @@ private fun AddSelfFocusDialog(
                     onSave(
                         selectedCategory,
                         title,
-                        note.ifBlank { "Logged privately in my Happy Place self-focus studio." },
+                        note.ifBlank { "Added to my ${selectedCategory.label.lowercase()}." },
                         selectedLevel
                     )
-                }
+                },
+                modifier = Modifier.testTag("add_focus_save_button")
             ) {
                 Text("Save", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
             }
@@ -1045,10 +1138,10 @@ private fun MemoryCard(
                 val coordText = if (memory.latitude != null && memory.longitude != null) {
                     String.format(Locale.US, "%.4f, %.4f", memory.latitude, memory.longitude)
                 } else {
-                    "Manual place tag"
+                    "Saved location"
                 }
                 Text(
-                    text = "📍 $coordText",
+                    text = coordText,
                     style = MaterialTheme.typography.labelSmall,
                     color = VerifiedEmerald
                 )
@@ -1081,10 +1174,10 @@ private fun MemoryTagDialog(
     var note by remember { mutableStateOf("") }
     var placeLabel by remember { mutableStateOf("") }
     val moodTag by remember { mutableStateOf("Aftercare") }
-    var privacyLevel by remember { mutableStateOf("Private Vault") }
+    var privacyLevel by remember { mutableStateOf("Private") }
     var latitude by remember { mutableStateOf<Double?>(null) }
     var longitude by remember { mutableStateOf<Double?>(null) }
-    var locationStatus by remember { mutableStateOf("Tap GPS button to tag coordinates") }
+    var locationStatus by remember { mutableStateOf("Tap Location to pin your current place") }
     var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -1101,17 +1194,17 @@ private fun MemoryTagDialog(
                     if (loc != null) {
                         latitude = loc.latitude
                         longitude = loc.longitude
-                        locationStatus = String.format(Locale.US, "Tagged GPS: %.4f, %.4f", loc.latitude, loc.longitude)
-                        if (placeLabel.isBlank()) placeLabel = "Pinned Sanctuary Location"
+                        locationStatus = String.format(Locale.US, "Location pinned: %.4f, %.4f", loc.latitude, loc.longitude)
+                        if (placeLabel.isBlank()) placeLabel = "Pinned Location"
                     } else {
-                        locationStatus = "Location unavailable on emulator; enter place label manually."
+                        locationStatus = "Location not available right now. You can type a place name instead."
                     }
                 }
                 .addOnFailureListener {
-                    locationStatus = "Could not acquire GPS fix; enter place label manually."
+                    locationStatus = "Could not get location. You can type a place name instead."
                 }
         } catch (_: SecurityException) {
-            locationStatus = "Location permission needed for GPS coordinates."
+            locationStatus = "Location permission needed to pin your place."
         }
     }
 
@@ -1123,14 +1216,14 @@ private fun MemoryTagDialog(
         if (granted) {
             fetchLocation()
         } else {
-            locationStatus = "Location permission denied. You can still enter a place label."
+            locationStatus = "Location permission denied. You can still type a place name."
         }
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = PureWhite,
-        title = { Text("Tag a Memory", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
+        title = { Text("Save a Memory", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -1143,14 +1236,14 @@ private fun MemoryTagDialog(
                 OutlinedTextField(
                     value = placeLabel,
                     onValueChange = { placeLabel = it },
-                    label = { Text("Location / Place Label") },
+                    label = { Text("Place Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Reflection / Aftercare Note") },
+                    label = { Text("How did it feel?") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1159,7 +1252,7 @@ private fun MemoryTagDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SanctuaryOutlinedButton(
-                        text = "Tag GPS",
+                        text = "Pin Place",
                         icon = Icons.Filled.MyLocation,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -1196,7 +1289,7 @@ private fun MemoryTagDialog(
                     color = BloodRedPrimary
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Private Vault", "Shared with Master").forEach { priv ->
+                    listOf("Private", "Share with Master").forEach { priv ->
                         FilterChip(
                             selected = privacyLevel == priv,
                             onClick = { privacyLevel = priv },
@@ -1216,7 +1309,7 @@ private fun MemoryTagDialog(
                 onClick = {
                     onSave(
                         title,
-                        note.ifBlank { "Captured safely inside Happy Place." },
+                        note.ifBlank { "Saved in my memories." },
                         placeLabel,
                         latitude,
                         longitude,
@@ -1226,7 +1319,7 @@ private fun MemoryTagDialog(
                     )
                 }
             ) {
-                Text("Save Memory", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                Text("Save", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

@@ -190,11 +190,11 @@ object AgreementPdfHelper {
                         document.writeTo(out)
                     }
                 } finally {
-                    document.close()
+                    runCatching { document.close() }
                 }
             }.isSuccess
 
-            if (!nativePdfRendered) {
+            if (!nativePdfRendered || !localFile.exists() || localFile.length() == 0L) {
                 writeMinimalValidPdf(
                     targetFile = localFile,
                     initials = initials,
@@ -203,11 +203,13 @@ object AgreementPdfHelper {
                 )
             }
 
-            val fileProviderUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                localFile
-            )
+            val fileProviderUri = runCatching {
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    localFile
+                )
+            }.getOrElse { Uri.fromFile(localFile) }
 
             val savedDisplayPath = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 runCatching {

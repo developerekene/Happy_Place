@@ -98,7 +98,7 @@ class MainActivity : FragmentActivity() {
                                     modifier = Modifier.size(48.dp)
                                 )
                                 Text(
-                                    text = "Happy Place Sanctuary Shielded",
+                                    text = "Happy Place",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = BloodRedPrimary
                                 )
@@ -132,9 +132,9 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
         AppScreen.AGREEMENT -> {
             AgreementScreen(
                 pdfUiState = state.pdfUiState,
-                onDownloadPdf = { initials, strokes, padW, padH ->
+                onSignAndContinue = { initials, strokes, padW, padH ->
                     viewModel.dispatch(
-                        AppAction.DownloadAgreementPdf(
+                        AppAction.SubmitAndDownloadAgreement(
                             context = context,
                             initials = initials,
                             strokes = strokes,
@@ -142,9 +142,6 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                             padHeight = padH
                         )
                     )
-                },
-                onAgreementSigned = { initials, sigPayload ->
-                    viewModel.dispatch(AppAction.SubmitAgreement(initials, sigPayload))
                 }
             )
         }
@@ -209,17 +206,19 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                 onSelectTab = { tab -> viewModel.dispatch(AppAction.SelectTab(tab)) },
                 gateState = state.gateState,
                 userProfile = state.userProfile,
+                masterReadiness = state.masterReadiness,
                 selfFocusEntries = state.selfFocusEntries,
                 anonymousSubProgress = state.anonymousSubProgress,
                 masterDirectives = state.masterDirectives,
                 chatThreads = state.chatThreads,
                 memories = state.memories,
                 notifications = state.notifications,
-                keyFingerprint = state.keyFingerprint,
-                lastSyncedAction = state.lastSyncedAction,
                 statusBanner = state.statusBanner,
                 onClearStatusBanner = { viewModel.dispatch(AppAction.ClearStatusBanner) },
                 onOpenMasterChat = { viewModel.dispatch(AppAction.OpenMasterChat) },
+                onCompleteKyc = { fullName, idType, photoUri ->
+                    viewModel.dispatch(AppAction.CompleteKycVerification(fullName, idType, photoUri))
+                },
                 onAddSelfFocusEntry = { category, title, note, focusLevel ->
                     viewModel.dispatch(AppAction.AddSelfFocusEntry(category, title, note, focusLevel))
                 },

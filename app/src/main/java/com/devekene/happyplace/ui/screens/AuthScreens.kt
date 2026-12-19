@@ -193,7 +193,7 @@ fun LoginScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Sign up in seconds with Email & Password or Google. All state is saved in the local Redux store.",
+                                text = "Sign up in seconds with your email and password or Google.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkCharcoal
                             )
@@ -211,14 +211,9 @@ fun LoginScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "Saved Account: ${userProfile.displayName} (${userProfile.handle})",
+                                text = "Welcome back, ${userProfile.displayName} (${userProfile.handle})",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = InkCharcoal
-                            )
-                            Text(
-                                text = "Vault Key: ${keyFingerprint.take(19)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InkMuted
                             )
                         }
                     }
@@ -432,7 +427,7 @@ fun LoginScreen(
     if (showGooglePicker) {
         GoogleAccountPickerDialog(
             title = "Sign In with Google",
-            subtitle = "Choose a Google account to sign in via the simulated backend store.",
+            subtitle = "Choose a Google account to continue.",
             savedEmail = gateState.registeredEmail.takeIf { it.contains("@") },
             onDismiss = { showGooglePicker = false },
             onAccountSelected = { gEmail, gName ->
@@ -491,7 +486,7 @@ fun SignUpScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StepProgressPill(
-                        stepText = "Quick Sign Up • 18+ BDSM",
+                        stepText = "Create Account",
                         icon = Icons.Filled.PersonAdd
                     )
                     TextButton(
@@ -688,7 +683,7 @@ fun SignUpScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "You can complete your alias, dynamic focus, kinks, boundaries, and privacy settings anytime inside Profile once signed in.",
+                        text = "After signing in, you can complete your 18+ check, profile, kinks, protocols, and fantasies.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkCharcoal,
                         modifier = Modifier.padding(14.dp)
@@ -1027,9 +1022,9 @@ fun ForgotPasswordScreen(
 
                 Text(
                     text = if (!codeSent) {
-                        "Enter the email or handle linked to your Happy Place account to receive a simulated 6-digit recovery code."
+                        "Enter your email or username to get a 6-digit recovery code."
                     } else {
-                        "Enter the 6-digit verification code and choose a new password for ${authUiState.pendingResetEmail}."
+                        "Enter the 6-digit code and choose a new password for ${authUiState.pendingResetEmail}."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = InkMuted,

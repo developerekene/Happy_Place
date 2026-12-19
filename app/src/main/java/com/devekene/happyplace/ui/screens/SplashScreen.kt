@@ -9,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,16 +39,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.devekene.happyplace.R
-import com.devekene.happyplace.ui.components.SecurityBadgeChip
 import com.devekene.happyplace.ui.components.VelvetAtmosphericBackground
-import com.devekene.happyplace.ui.theme.BloodRedContainer
 import com.devekene.happyplace.ui.theme.BloodRedDeep
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
 import com.devekene.happyplace.ui.theme.InkCharcoal
 import com.devekene.happyplace.ui.theme.InkMuted
 import com.devekene.happyplace.ui.theme.SoftBlushElevated
-import com.devekene.happyplace.ui.theme.VerifiedEmerald
-import com.devekene.happyplace.ui.theme.VerifiedEmeraldContainer
 import kotlinx.coroutines.launch
 
 @Composable
@@ -76,7 +68,7 @@ fun SplashScreen(
                 )
             )
         }
-        // Splash screen must last at least 6 seconds (6,200 ms total)
+        // Splash screen lasts at least 6 seconds (6,200 ms total)
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = 6200, easing = LinearEasing)
@@ -86,8 +78,8 @@ fun SplashScreen(
 
     val statusText = when {
         progress.value < 0.34f -> stringResource(id = R.string.splash_initializing)
-        progress.value < 0.68f -> "Securing AES-256 Keystore vault…"
-        else -> "Preparing 18+ consent sanctuary…"
+        progress.value < 0.68f -> "Getting everything ready…"
+        else -> "Welcome to your private space…"
     }
 
     VelvetAtmosphericBackground(
@@ -119,7 +111,7 @@ fun SplashScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_happy_place_emblem),
-                        contentDescription = "Happy Place kneeling sanctuary emblem",
+                        contentDescription = "Happy Place emblem",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
@@ -144,25 +136,9 @@ fun SplashScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = BloodRedPrimary,
                     fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag("splash_tagline")
                 )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecurityBadgeChip(
-                        label = "18+ Consent-First",
-                        icon = Icons.Filled.VerifiedUser,
-                        tint = VerifiedEmerald,
-                        containerColor = VerifiedEmeraldContainer
-                    )
-                    SecurityBadgeChip(
-                        label = "AES-256 E2EE",
-                        icon = Icons.Filled.Lock,
-                        tint = BloodRedPrimary,
-                        containerColor = BloodRedContainer
-                    )
-                }
             }
 
             Column(

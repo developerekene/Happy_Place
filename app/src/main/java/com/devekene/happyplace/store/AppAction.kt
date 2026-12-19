@@ -18,18 +18,13 @@ sealed interface AppAction {
     data class NavigateTo(val screen: AppScreen) : AppAction
     data class SelectTab(val tab: MainTab) : AppAction
 
-    // Disclosure Agreement & PDF
-    data class DownloadAgreementPdf(
+    // Disclosure Agreement (Sign, automatically download PDF, and proceed once)
+    data class SubmitAndDownloadAgreement(
         val context: Context,
         val initials: String,
         val strokes: List<List<Pair<Float, Float>>>,
         val padWidth: Float,
         val padHeight: Float
-    ) : AppAction
-
-    data class SubmitAgreement(
-        val initials: String,
-        val strokeSignatureData: String
     ) : AppAction
 
     // Simulated Backend Auth (Email/Password + Google + Forgot Password + Biometric)
@@ -59,7 +54,14 @@ sealed interface AppAction {
     data object Logout : AppAction
     data object ClearAuthMessages : AppAction
 
-    // Profile Update (Moved from Sign Up to inside signed-in Profile)
+    // Identity Check (18+ KYC)
+    data class CompleteKycVerification(
+        val fullName: String,
+        val idType: String,
+        val idPhotoUri: String
+    ) : AppAction
+
+    // Profile Update
     data class UpdateFullProfile(
         val handle: String,
         val displayName: String,
@@ -74,7 +76,7 @@ sealed interface AppAction {
 
     data class UpdateVisibility(val visibility: ProfileVisibility) : AppAction
 
-    // Master Access, Self-Focus Studio & Encrypted Chat
+    // Master Access, Self-Focus Studio & Private Chat
     data object OpenMasterChat : AppAction
     data object CloseEncryptedChat : AppAction
     data class SendEncryptedMessage(

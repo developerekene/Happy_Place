@@ -7,6 +7,7 @@ import com.devekene.happyplace.data.local.ChatThreadSummary
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
 import com.devekene.happyplace.data.local.MemoryTagEntity
 import com.devekene.happyplace.data.local.PdfDownloadResult
+import com.devekene.happyplace.data.local.SelfFocusCategory
 import com.devekene.happyplace.data.local.SelfFocusEntryEntity
 import com.devekene.happyplace.data.local.UserProfileEntity
 import com.devekene.happyplace.ui.navigation.AppScreen
@@ -33,6 +34,43 @@ data class AgreementPdfUiState(
 )
 
 /**
+ * Tracks all 5 prerequisites required before starting a direct conversation with Master.
+ */
+data class MasterChatReadiness(
+    val kycCompleted: Boolean = false,
+    val profileCompleted: Boolean = false,
+    val kinksAdded: Boolean = false,
+    val protocolsAdded: Boolean = false,
+    val fantasiesAdded: Boolean = false
+) {
+    val completedSteps: Int
+        get() = listOf(
+            kycCompleted,
+            profileCompleted,
+            kinksAdded,
+            protocolsAdded,
+            fantasiesAdded
+        ).count { it }
+
+    val totalSteps: Int = 5
+
+    val isReady: Boolean
+        get() = completedSteps == totalSteps
+
+    fun missingSummary(): String {
+        val missing = buildList {
+            if (!kycCompleted) add("18+ identity verification (KYC)")
+            if (!profileCompleted) add("all profile details")
+            if (!kinksAdded) add("your kinks")
+            if (!protocolsAdded) add("your protocols")
+            if (!fantasiesAdded) add("your sexual fantasies")
+        }
+        return if (missing.isEmpty()) ""
+        else "Complete ${missing.joinToString(", ")} before messaging Master."
+    }
+}
+
+/**
  * Single immutable Redux state tree for the entire Happy Place application.
  * Hydrated continuously from Room + DataStore to simulate a persistent backend.
  */
@@ -53,4 +91,24 @@ data class AppState(
     val statusBanner: String? = null,
     val keyFingerprint: String = "",
     val lastSyncedAction: String = "STORE_INIT"
-)
+) {
+    val masterReadiness: MasterChatReadiness
+        get() {
+            val profile = userProfile
+            val profileDone = profile != null &&
+                profile.displayName.isNotBlank() &&
+                profile.handle.removePrefix("@").isNotBlank() &&
+                profile.city.isNotBlank() &&
+                profile.roleFocus.isNotBlank() &&
+                profile.bio.isNotBlank() &&
+                profile.boundariesNote.isNotBlank()
+
+            return MasterChatReadiness(
+                kycCompleted = gateState.identityVerified,
+                profileCompleted = profileDone,
+                kinksAdded = selfFocusEntries.any { it.category == SelfFocusCategory.KINK.name },
+                protocolsAdded = selfFocusEntries.any { it.category == SelfFocusCategory.PROTOCOL.name },
+                fantasiesAdded = selfFocusEntries.any { it.category == SelfFocusCategory.FANTASY.name }
+            )
+        }
+}

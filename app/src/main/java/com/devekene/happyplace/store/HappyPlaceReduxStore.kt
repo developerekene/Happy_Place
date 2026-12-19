@@ -68,7 +68,6 @@ class HappyPlaceReduxStore(
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     init {
-        // Seed simulated backend tables and hydrate Redux slices continuously
         scope.launch { repository.ensureSeedData() }
         scope.launch {
             repository.gateState.collect { gate ->
@@ -152,11 +151,14 @@ class HappyPlaceReduxStore(
                 commit(StoreMutation.SetTab(action.tab))
             }
 
-            is AppAction.DownloadAgreementPdf -> scope.launch {
+            is AppAction.SubmitAndDownloadAgreement -> scope.launch {
                 commit(StoreMutation.UpdatePdf { it.copy(isGenerating = true, errorMessage = null) })
                 val now = System.currentTimeMillis()
-                val digest = repository.crypto.sha256Hex("${action.initials}|strokes=${action.strokes.size}|$now")
-                val result = AgreementPdfHelper.generateAndSaveSignedAgreementPdf(
+                val totalPoints = action.strokes.sumOf { it.size }
+                val sigSummary = "pts=$totalPoints;strokes=${action.strokes.size}"
+                val digest = repository.crypto.sha256Hex("${action.initials}|$sigSummary|$now")
+
+                val pdfResult = AgreementPdfHelper.generateAndSaveSignedAgreementPdf(
                     context = action.context,
                     initials = action.initials,
                     signatureHash = digest,
@@ -165,29 +167,30 @@ class HappyPlaceReduxStore(
                     padWidth = action.padWidth,
                     padHeight = action.padHeight
                 )
-                result.onSuccess { pdfResult ->
-                    repository.saveAgreementPdfPath(pdfResult.displayPath)
-                    commit(
-                        StoreMutation.UpdatePdf {
-                            it.copy(isGenerating = false, downloadedPdf = pdfResult, errorMessage = null)
-                        }
-                    )
-                }.onFailure { err ->
-                    commit(
-                        StoreMutation.UpdatePdf {
-                            it.copy(
-                                isGenerating = false,
-                                errorMessage = err.localizedMessage ?: "Unable to save PDF to device."
-                            )
-                        }
-                    )
-                }
-            }
+                val savedPdf = pdfResult.getOrNull()
+                val pdfPath = savedPdf?.displayPath ?: ""
 
-            is AppAction.SubmitAgreement -> scope.launch {
-                val pdfPath = _state.value.pdfUiState.downloadedPdf?.displayPath ?: ""
-                repository.signAgreement(action.initials, action.strokeSignatureData, pdfPath)
-                commit(StoreMutation.UpdateAuth({ AuthUiState() }, "AGREEMENT_SIGNED"))
+                repository.signAgreement(action.initials, sigSummary, pdfPath)
+
+                commit(
+                    StoreMutation.UpdatePdf {
+                        it.copy(isGenerating = false, downloadedPdf = savedPdf, errorMessage = null)
+                    }
+                )
+                commit(
+                    StoreMutation.UpdateAuth(
+                        {
+                            AuthUiState(
+                                infoMessage = if (pdfPath.isNotBlank()) {
+                                    "Agreement signed and saved to your phone ($pdfPath)."
+                                } else {
+                                    "Agreement signed. Please sign in or create your account."
+                                }
+                            )
+                        },
+                        "AGREEMENT_SIGNED_AND_DOWNLOADED"
+                    )
+                )
                 commit(StoreMutation.SetScreen(AppScreen.LOGIN, "AGREEMENT_TO_LOGIN"))
             }
 
@@ -199,7 +202,7 @@ class HappyPlaceReduxStore(
                         commit(StoreMutation.UpdateAuth({ AuthUiState() }, "SIGNUP_EMAIL_SUCCESS"))
                         commit(StoreMutation.SetTab(MainTab.DASHBOARD))
                         commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "ENTER_SANCTUARY"))
-                        commit(StoreMutation.SetStatusBanner("Account created! Complete your details anytime in Profile."))
+                        commit(StoreMutation.SetStatusBanner("Welcome! Complete your checklist on Home to start messaging Master."))
                     }
                     .onFailure { err ->
                         commit(
@@ -219,7 +222,7 @@ class HappyPlaceReduxStore(
                         commit(StoreMutation.UpdateAuth({ AuthUiState() }, "GOOGLE_AUTH_SUCCESS"))
                         commit(StoreMutation.SetTab(MainTab.DASHBOARD))
                         commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "ENTER_SANCTUARY_GOOGLE"))
-                        commit(StoreMutation.SetStatusBanner("Signed in with Google (${action.googleEmail})."))
+                        commit(StoreMutation.SetStatusBanner("Welcome, ${action.displayName}!"))
                     }
                     .onFailure { err ->
                         commit(
@@ -243,7 +246,7 @@ class HappyPlaceReduxStore(
                     .onFailure { err ->
                         commit(
                             StoreMutation.UpdateAuth(
-                                { it.copy(isSubmitting = false, errorMessage = err.message ?: "Login failed.") },
+                                { it.copy(isSubmitting = false, errorMessage = err.message ?: "Sign in failed.") },
                                 "LOGIN_ERROR"
                             )
                         )
@@ -263,7 +266,7 @@ class HappyPlaceReduxStore(
                                         isSubmitting = false,
                                         pendingResetEmail = resolvedEmail,
                                         simulatedResetCode = code,
-                                        infoMessage = "Reset code generated for $resolvedEmail (Simulated code: $code)"
+                                        infoMessage = "Your recovery code for $resolvedEmail is: $code"
                                     )
                                 },
                                 "RESET_CODE_SENT"
@@ -285,7 +288,7 @@ class HappyPlaceReduxStore(
                 if (expectedCode == null || action.enteredCode.trim() != expectedCode) {
                     commit(
                         StoreMutation.UpdateAuth(
-                            { it.copy(errorMessage = "Invalid verification code. Please check the simulated code above.") },
+                            { it.copy(errorMessage = "That code doesn't match. Please check the code shown above.") },
                             "RESET_CODE_MISMATCH"
                         )
                     )
@@ -297,7 +300,7 @@ class HappyPlaceReduxStore(
                     .onSuccess {
                         commit(
                             StoreMutation.UpdateAuth(
-                                { AuthUiState(infoMessage = "Password reset successfully! Sign in with your new password.") },
+                                { AuthUiState(infoMessage = "Password updated! You can sign in now.") },
                                 "RESET_SUCCESS"
                             )
                         )
@@ -323,11 +326,21 @@ class HappyPlaceReduxStore(
             AppAction.Logout -> scope.launch {
                 repository.logoutSession()
                 commit(StoreMutation.SetActiveChat(null, AppScreen.LOGIN))
-                commit(StoreMutation.UpdateAuth({ AuthUiState(infoMessage = "Signed out safely.") }, "LOGOUT"))
+                commit(StoreMutation.UpdateAuth({ AuthUiState(infoMessage = "You have been signed out.") }, "LOGOUT"))
             }
 
             AppAction.ClearAuthMessages -> {
                 commit(StoreMutation.UpdateAuth({ it.copy(errorMessage = null, infoMessage = null) }, "CLEAR_AUTH_MSG"))
+            }
+
+            is AppAction.CompleteKycVerification -> scope.launch {
+                repository.completeKycVerification(action.fullName, action.idType, action.idPhotoUri)
+                    .onSuccess {
+                        commit(StoreMutation.SetStatusBanner("18+ identity verification complete!"))
+                    }
+                    .onFailure { err ->
+                        commit(StoreMutation.SetStatusBanner(err.message ?: "Unable to verify identity."))
+                    }
             }
 
             is AppAction.UpdateFullProfile -> scope.launch {
@@ -342,16 +355,16 @@ class HappyPlaceReduxStore(
                     visibility = action.visibility,
                     biometricLocked = action.biometricLocked
                 )
-                commit(StoreMutation.SetStatusBanner("Profile saved to Redux store."))
+                commit(StoreMutation.SetStatusBanner("Your profile has been updated."))
             }
 
             is AppAction.UpdateVisibility -> scope.launch {
                 repository.updateVisibility(action.visibility)
-                commit(StoreMutation.SetStatusBanner("Privacy set to ${action.visibility.label}."))
+                commit(StoreMutation.SetStatusBanner("Privacy updated to ${action.visibility.label}."))
             }
 
             AppAction.OpenMasterChat -> scope.launch {
-                val check = repository.requireVerifiedAccess()
+                val check = repository.requireMasterChatReady()
                 if (check.isSuccess) {
                     commit(
                         StoreMutation.SetActiveChat(
@@ -364,7 +377,12 @@ class HappyPlaceReduxStore(
                         )
                     )
                 } else {
-                    commit(StoreMutation.SetStatusBanner(check.exceptionOrNull()?.message ?: "Sign in required."))
+                    commit(
+                        StoreMutation.SetStatusBanner(
+                            check.exceptionOrNull()?.message
+                                ?: "Complete your checklist first to start a conversation with Master."
+                        )
+                    )
                 }
             }
 
@@ -379,7 +397,7 @@ class HappyPlaceReduxStore(
 
             is AppAction.AddSelfFocusEntry -> scope.launch {
                 repository.addSelfFocusEntry(action.category, action.title, action.reflectionNote, action.focusLevel)
-                    .onSuccess { commit(StoreMutation.SetStatusBanner("Saved to your ${action.category.label} focus studio.")) }
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Added to ${action.category.label}.")) }
                     .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
@@ -408,7 +426,7 @@ class HappyPlaceReduxStore(
                     privacyLevel = action.privacyLevel,
                     photoUri = action.photoUri
                 ).onSuccess {
-                    commit(StoreMutation.SetStatusBanner("Memory tagged securely in your vault."))
+                    commit(StoreMutation.SetStatusBanner("Memory saved privately."))
                 }.onFailure {
                     commit(StoreMutation.SetStatusBanner(it.message))
                 }
