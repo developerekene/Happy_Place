@@ -81,11 +81,10 @@ import com.devekene.happyplace.data.local.KinkChecklistEntity
 import com.devekene.happyplace.data.local.KinkConsentStatus
 import com.devekene.happyplace.data.local.MoodLogEntity
 import com.devekene.happyplace.data.local.PlayCatalog
-import com.devekene.happyplace.data.local.PromptCardItem
-import com.devekene.happyplace.data.local.PromptIntensity
 import com.devekene.happyplace.data.local.RitualEventEntity
 import com.devekene.happyplace.data.local.SafewordLevel
 import com.devekene.happyplace.data.local.SelfFocusCategory
+import com.devekene.happyplace.data.local.SelfFocusEntryEntity
 import com.devekene.happyplace.data.local.TimedChallengeEntity
 import com.devekene.happyplace.data.local.UserProfileEntity
 import com.devekene.happyplace.data.local.VaultMediaEntity
@@ -122,6 +121,7 @@ private enum class PlaySection(val label: String) {
 fun PlayStudioTab(
     gateState: AppGateState,
     userProfile: UserProfileEntity?,
+    selfFocusEntries: List<SelfFocusEntryEntity>,
     vaultMedia: List<VaultMediaEntity>,
     kinkChecklist: List<KinkChecklistEntity>,
     timedChallenges: List<TimedChallengeEntity>,
@@ -141,6 +141,7 @@ fun PlayStudioTab(
     onDeleteVaultMedia: (Long) -> Unit,
     onUpdateKinkStatus: (Long, KinkConsentStatus) -> Unit,
     onAddCustomKink: (String, String, KinkConsentStatus) -> Unit,
+    onAddReward: (title: String, description: String, pointsCost: Int) -> Unit,
     onRedeemReward: (DevotionRewardEntity) -> Unit,
     onSetBratLevel: (Int) -> Unit,
     onConsequenceDrawn: (String) -> Unit,
@@ -254,14 +255,10 @@ fun PlayStudioTab(
                     )
                 }
                 item {
-                    TruthTeaseFantasyDeckCard(
-                        onSaveToFantasies = { prompt ->
-                            onSavePromptToFantasies(
-                                SelfFocusCategory.FANTASY,
-                                "${prompt.type}: ${prompt.prompt.take(36)}",
-                                prompt.prompt,
-                                "Exploring"
-                            )
+                    SavedFantasiesDeckCard(
+                        fantasies = selfFocusEntries.filter { it.category == SelfFocusCategory.FANTASY.name },
+                        onAddFantasy = { title, note ->
+                            onSavePromptToFantasies(SelfFocusCategory.FANTASY, title, note, "Exploring")
                         },
                         onMessageMaster = onOpenMasterChat
                     )
@@ -275,14 +272,32 @@ fun PlayStudioTab(
                         Text("Haptic countdown timers with optional proof submission for Master's bonus points.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
                 }
-                items(timedChallenges, key = { it.id }) { challenge ->
-                    TimedChallengeCard(
-                        challenge = challenge,
-                        hapticsEnabled = gateState.hapticsEnabled,
-                        onComplete = { proofUri, proofNote ->
-                            onCompleteTimedChallenge(challenge, proofUri, proofNote)
+                if (timedChallenges.isEmpty()) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                            border = BorderStroke(1.dp, HairlineOutline),
+                            modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
+                        ) {
+                            Text(
+                                text = "No timed challenges assigned yet. Tasks assigned by Master will appear here.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMuted,
+                                modifier = Modifier.padding(16.dp)
+                            )
                         }
-                    )
+                    }
+                } else {
+                    items(timedChallenges, key = { it.id }) { challenge ->
+                        TimedChallengeCard(
+                            challenge = challenge,
+                            hapticsEnabled = gateState.hapticsEnabled,
+                            onComplete = { proofUri, proofNote ->
+                                onCompleteTimedChallenge(challenge, proofUri, proofNote)
+                            }
+                        )
+                    }
                 }
             }
 
@@ -322,6 +337,7 @@ fun PlayStudioTab(
                     DevotionRewardsSection(
                         devotionPoints = gateState.devotionPoints,
                         rewards = devotionRewards,
+                        onAddReward = onAddReward,
                         onRedeemReward = onRedeemReward
                     )
                 }
@@ -479,6 +495,22 @@ private fun DareWheelCard(
                 }
             }
 
+            if (safeDares.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = PureWhite,
+                    border = BorderStroke(1.dp, HairlineOutline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "No dares on your wheel yet. Tap '+ Custom' above to add your own, or wait for Master to push a surprise dare.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+
             SanctuaryPrimaryButton(
                 text = if (isSpinning) "Spinning..." else "Spin the Tease Wheel",
                 icon = Icons.Filled.Casino,
@@ -559,14 +591,13 @@ private fun DareWheelCard(
 }
 
 @Composable
-private fun TruthTeaseFantasyDeckCard(
-    onSaveToFantasies: (PromptCardItem) -> Unit,
+private fun SavedFantasiesDeckCard(
+    fantasies: List<SelfFocusEntryEntity>,
+    onAddFantasy: (title: String, note: String) -> Unit,
     onMessageMaster: () -> Unit
 ) {
-    var selectedIntensity by remember { mutableStateOf(PromptIntensity.NAUGHTY_AFTER_DARK) }
-    var index by remember(selectedIntensity) { mutableIntStateOf(0) }
-    val deck = remember(selectedIntensity) { PlayCatalog.promptsForIntensity(selectedIntensity) }
-    val current = deck[index % deck.size]
+    var index by remember(fantasies.size) { mutableIntStateOf(0) }
+    var showAddDialog by remember { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -575,60 +606,91 @@ private fun TruthTeaseFantasyDeckCard(
         modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("prompt_deck_card")
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Spicy Prompt Packs", style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(PromptIntensity.entries) { intensity ->
-                    FilterChip(
-                        selected = selectedIntensity == intensity,
-                        onClick = { selectedIntensity = intensity },
-                        label = { Text(intensity.label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = BloodRedPrimary,
-                            selectedLabelColor = PureWhite
-                        ),
-                        modifier = Modifier.testTag("prompt_pack_${intensity.name.lowercase()}")
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("My Fantasy Deck", style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("prompt_add_fantasy_button")) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add fantasy", tint = BloodRedPrimary)
+                    Text(" Add", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(10.dp), color = BloodRedPrimary) {
-                    Text(
-                        text = current.type.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = PureWhite,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            if (fantasies.isEmpty()) {
+                Text(
+                    text = "No fantasies saved yet. Tap '+ Add' to write your own personal fantasy cards to revisit or share with Master.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
+                )
+            } else {
+                val safeIdx = index % fantasies.size
+                val current = fantasies[safeIdx]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = BloodRedPrimary) {
+                        Text(
+                            text = current.focusLevel.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PureWhite,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Text("Card ${safeIdx + 1} of ${fantasies.size}", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+                }
+
+                Text(current.title, style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.SemiBold)
+                if (current.reflectionNote.isNotBlank()) {
+                    Text(current.reflectionNote, style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                }
+
+                if (fantasies.size > 1) {
+                    SanctuaryPrimaryButton(
+                        text = "Next Fantasy Card",
+                        icon = Icons.Filled.Refresh,
+                        testTag = "prompt_next_button",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { index = (index + 1) % fantasies.size }
                     )
                 }
-                Text("Card ${(index % deck.size) + 1} of ${deck.size}", style = MaterialTheme.typography.labelSmall, color = InkMuted)
-            }
-
-            Text(current.prompt, style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.SemiBold)
-            Text(current.followUp, style = MaterialTheme.typography.bodySmall, color = InkMuted)
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SanctuaryOutlinedButton(
-                    text = "Save Fantasy",
-                    icon = Icons.Filled.BookmarkAdd,
-                    testTag = "prompt_save_button",
-                    modifier = Modifier.weight(1f),
-                    onClick = { onSaveToFantasies(current) }
-                )
-                SanctuaryPrimaryButton(
-                    text = "Next Card",
-                    icon = Icons.Filled.Refresh,
-                    testTag = "prompt_next_button",
-                    modifier = Modifier.weight(1f),
-                    onClick = { index = (index + 1) % deck.size }
-                )
             }
 
             TextButton(onClick = onMessageMaster, modifier = Modifier.align(Alignment.End)) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = BloodRedPrimary, modifier = Modifier.size(16.dp))
-                Text(" Share answer with Master", color = BloodRedPrimary, fontWeight = FontWeight.SemiBold)
+                Text(" Share with Master", color = BloodRedPrimary, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+
+    if (showAddDialog) {
+        var title by remember { mutableStateOf("") }
+        var note by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = PureWhite,
+            title = { Text("Add Fantasy Card", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Describe your fantasy") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onAddFantasy(title, note)
+                        showAddDialog = false
+                    }
+                ) { Text("Save", color = BloodRedPrimary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = InkMuted) } }
+        )
     }
 }
 

@@ -35,6 +35,12 @@ sealed interface AppAction {
         val durationSeconds: Int,
         val pointsReward: Int
     ) : AppAction
+    data class AdminAssignDirective(
+        val memberId: String,
+        val title: String,
+        val instructions: String,
+        val cadence: String
+    ) : AppAction
     data class AdminOpenMemberChat(val member: ManagedMemberEntity) : AppAction
     data class AdminApproveTaskProof(val challengeId: String) : AppAction
     data class AdminApproveDirectiveProof(val directiveId: String) : AppAction
@@ -137,6 +143,11 @@ sealed interface AppAction {
         val challenge: TimedChallengeEntity,
         val proofUri: String? = null,
         val proofNote: String? = null
+    ) : AppAction
+    data class AddDevotionReward(
+        val title: String,
+        val description: String,
+        val pointsCost: Int
     ) : AppAction
     data class RedeemDevotionReward(val reward: DevotionRewardEntity) : AppAction
     data class SetCurrentMood(val mood: String) : AppAction

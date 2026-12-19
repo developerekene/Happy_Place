@@ -236,8 +236,8 @@ class FirestoreHappyPlaceRepository(
                                 email = doc.email,
                                 handle = doc.handle,
                                 displayName = doc.displayName,
-                                city = doc.city.ifBlank { "Private Sanctuary" },
-                                roleFocus = doc.roleFocus.ifBlank { "Devoted Submissive" },
+                                city = doc.city,
+                                roleFocus = doc.roleFocus,
                                 kycStatus = doc.kycStatus,
                                 kycFullName = doc.kycFullName,
                                 kycIdType = doc.kycIdType,
@@ -246,10 +246,10 @@ class FirestoreHappyPlaceRepository(
                                 currentMood = doc.currentMood,
                                 safewordLevel = doc.safewordLevel,
                                 devotionPoints = doc.devotionPoints,
-                                obedienceStreakDays = (doc.devotionPoints / 15).coerceAtLeast(1),
+                                obedienceStreakDays = if (doc.devotionPoints <= 0) 0 else (doc.devotionPoints / 15).coerceAtLeast(1),
                                 bratLevel = doc.bratLevel,
                                 threadId = "dm_${doc.uid}",
-                                lastActiveLabel = doc.lastActiveLabel.ifBlank { "Synced via Cloud" },
+                                lastActiveLabel = doc.lastActiveLabel,
                                 isLocalUser = false
                             )
                         }
@@ -557,7 +557,7 @@ class FirestoreHappyPlaceRepository(
                         id = longId,
                         title = data["title"] as? String ?: return@mapNotNull null,
                         note = data["note"] as? String ?: "",
-                        placeLabel = data["placeLabel"] as? String ?: "Private Sanctuary",
+                        placeLabel = data["placeLabel"] as? String ?: "",
                         latitude = (data["latitude"] as? Number)?.toDouble(),
                         longitude = (data["longitude"] as? Number)?.toDouble(),
                         moodTag = data["moodTag"] as? String ?: "Devoted",
@@ -583,8 +583,8 @@ class FirestoreHappyPlaceRepository(
                     val data = doc.data ?: return@mapNotNull null
                     MoodLogEntity(
                         id = stableLongId(doc.id),
-                        mood = data["mood"] as? String ?: "Playful",
-                        devotionPointsSnapshot = (data["devotionScore"] as? Number)?.toInt() ?: 45,
+                        mood = data["mood"] as? String ?: "Not set",
+                        devotionPointsSnapshot = (data["devotionScore"] as? Number)?.toInt() ?: 0,
                         dayLabel = data["dayLabel"] as? String ?: "Today",
                         timestamp = timestampMillis(doc, "createdAt")
                     )
@@ -723,7 +723,7 @@ class FirestoreHappyPlaceRepository(
                     "interestsCsv" to "",
                     "boundariesNote" to "",
                     "city" to "",
-                    "roleFocus" to if (isMaster) "Master Super Admin" else "Submissive",
+                    "roleFocus" to if (isMaster) "Master Super Admin" else "",
                     "visibilityMode" to ProfileVisibility.PRIVATE.name,
                     "kycStatus" to "NONE",
                     "identityVerified" to false,
@@ -731,9 +731,9 @@ class FirestoreHappyPlaceRepository(
                     "kycIdType" to "",
                     "kycPhotoUri" to "",
                     "accountStatus" to MemberAccountStatus.ACTIVE.name,
-                    "devotionPoints" to 45,
-                    "bratLevel" to 25,
-                    "currentMood" to "Playful",
+                    "devotionPoints" to 0,
+                    "bratLevel" to 0,
+                    "currentMood" to "Not set",
                     "safewordLevel" to SafewordLevel.GREEN.name,
                     "agreementSigned" to true,
                     "agreementInitials" to "",
@@ -745,16 +745,12 @@ class FirestoreHappyPlaceRepository(
                     "safetyTimerEndAt" to 0L,
                     "safetyTrustedContact" to "",
                     "safetyLocationNote" to "",
-                    "lastActiveLabel" to "Joined today",
+                    "lastActiveLabel" to "Joined",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
 
                 userDocRef.set(initialProfile).await()
-
-                if (!isMaster) {
-                    seedInitialSubcollections(uid)
-                }
             }
             Result.success(isMaster)
         } catch (e: CancellationException) {
@@ -763,176 +759,6 @@ class FirestoreHappyPlaceRepository(
             handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
-    }
-
-    private suspend fun seedInitialSubcollections(uid: String) {
-        val batch = db.batch()
-        val userRef = db.collection("users").document(uid)
-
-        // Starter Master Directives
-        val directives = listOf(
-            Triple("dir_checkin", "Evening Kneeling & Headspace Check-In", "Spend 5 quiet minutes centering your mind, checking in with your body, and setting your intention for your submission." to "Daily Ritual"),
-            Triple("dir_wants_list", "Write Down Your Kinks, Protocols & Fantasies", "Be completely honest with yourself. Add at least one kink, one protocol, and one sexual fantasy so Master truly understands you." to "Self-Discovery"),
-            Triple("dir_boundaries", "Confirm Your Hard Limits & Aftercare Needs", "Write your firm boundaries and what helps you feel cared for afterward in your Profile." to "Consent & Care")
-        )
-        directives.forEach { (id, title, pair) ->
-            batch.set(
-                userRef.collection("directives").document(id),
-                mapOf(
-                    "userId" to uid,
-                    "title" to title,
-                    "instructions" to pair.first,
-                    "cadence" to pair.second,
-                    "completed" to false,
-                    "proofUri" to "",
-                    "proofNote" to "",
-                    "proofApprovedByMaster" to false,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        }
-
-        // Starter Timed Challenges (assignedByMaster=false on owner create per rules)
-        val challenges = listOf(
-            Triple("tc_kneel_3m", "3-Minute Quiet Kneeling", "Kneel comfortably with hands behind your back, slow breathing, and pure focus on your submission." to Pair(180, 20)),
-            Triple("tc_blindfold_5m", "5-Minute Blindfold Sensory Tease", "Close your eyes or wear a soft silk blindfold for 5 minutes and notice every sensation along your neck and wrists." to Pair(300, 30)),
-            Triple("tc_patience_10m", "10-Minute Hands-Off Anticipation", "Keep your hands off yourself for 10 full minutes while letting tension build and writing one confession." to Pair(600, 40))
-        )
-        challenges.forEach { (id, title, meta) ->
-            batch.set(
-                userRef.collection("timedChallenges").document(id),
-                mapOf(
-                    "userId" to uid,
-                    "title" to title,
-                    "instructions" to meta.first,
-                    "durationSeconds" to meta.second.first,
-                    "pointsReward" to meta.second.second,
-                    "completed" to false,
-                    "assignedByMaster" to false,
-                    "proofUri" to "",
-                    "proofNote" to "",
-                    "proofApprovedByMaster" to false,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        }
-
-        // Starter Kink Checklist
-        val kinks = listOf(
-            Triple("k_praise", "Praise & Degradation", "Verbal & Praise"),
-            Triple("k_sensory", "Sensory Deprivation", "Sensory Play"),
-            Triple("k_silk", "Silk & Soft Bondage", "Restraint"),
-            Triple("k_rituals", "Obedience Rituals", "Protocol"),
-            Triple("k_whispers", "Dirty Talk & Whispers", "Verbal & Praise"),
-            Triple("k_denial", "Tease & Denial", "Anticipation"),
-            Triple("k_collar", "Collaring & Ownership", "Devotion"),
-            Triple("k_roleplay", "Intimate Roleplay", "Fantasy")
-        )
-        kinks.forEach { (id, name, category) ->
-            batch.set(
-                userRef.collection("kinkChecklist").document(id),
-                mapOf(
-                    "userId" to uid,
-                    "name" to name,
-                    "category" to category,
-                    "status" to KinkConsentStatus.MAYBE.name,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        }
-
-        // Starter Devotion Rewards
-        val rewards = listOf(
-            Pair("rw_praise", Triple("Master's Custom Voice Praise", "Redeem for a personal, warm voice praise note from Master.", 60)),
-            Pair("rw_outfit", Triple("Master Picks Tonight's Outfit", "Let Master pick a special look from your Sensual Vault.", 90)),
-            Pair("rw_fantasy", Triple("Custom Evening Fantasy Scene", "Unlock a bespoke evening roleplay prompt crafted just for you.", 140)),
-            Pair("rw_collar", Triple("Devoted Collar Ceremony", "Celebrate reaching deep trust with a ceremonial evening ritual.", 220))
-        )
-        rewards.forEach { (id, details) ->
-            val (title, desc, cost) = details
-            batch.set(
-                userRef.collection("devotionRewards").document(id),
-                mapOf(
-                    "userId" to uid,
-                    "title" to title,
-                    "description" to desc,
-                    "pointsCost" to cost,
-                    "unlocked" to false,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        }
-
-        // Starter Sensual Vault Artwork
-        val vaultSeed = listOf(
-            Triple("vm_boudoir_1", "Velvet Silhouette", "Moody candlelight silhouette kept private in your sanctuary." to Pair("Boudoir", "img_vault_velvet_silhouette")),
-            Triple("vm_silk_2", "Crimson Silk Ribbon", "Soft crimson silk ready for tonight's tease." to Pair("Lingerie", "img_vault_crimson_silk")),
-            Triple("vm_candle_3", "Midnight Candlelight", "Warm after-dark glow for your evening ritual." to Pair("For Master", "img_vault_candlelight_tease"))
-        )
-        vaultSeed.forEach { (id, title, meta) ->
-            batch.set(
-                userRef.collection("vaultMedia").document(id),
-                mapOf(
-                    "userId" to uid,
-                    "title" to title,
-                    "caption" to meta.first,
-                    "folder" to meta.second.first,
-                    "drawableKey" to meta.second.second,
-                    "mediaUri" to "",
-                    "blurredByDefault" to true,
-                    "masterOutfitPick" to false,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        }
-
-        // Starter Ritual Event
-        batch.set(
-            userRef.collection("rituals").document("ritual_evening_checkin"),
-            mapOf(
-                "userId" to uid,
-                "title" to "Evening Kneeling & Mood Check-In",
-                "dayLabel" to "Daily",
-                "timeLabel" to "9:00 PM",
-                "category" to "Daily Ritual",
-                "completed" to false,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        )
-
-        // Welcome Notification
-        batch.set(
-            userRef.collection("notifications").document("notif_welcome"),
-            mapOf(
-                "userId" to uid,
-                "title" to "Welcome to Happy Place",
-                "body" to "Complete your 18+ KYC check, profile, kinks, protocols, and sexual fantasies to unlock private chat with Master.",
-                "category" to "Sanctuary",
-                "read" to false,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        )
-
-        // Starter Mood Log
-        batch.set(
-            userRef.collection("moodLogs").document("mood_init"),
-            mapOf(
-                "userId" to uid,
-                "dayLabel" to dayLabelNow(),
-                "mood" to "Playful",
-                "devotionScore" to 45,
-                "createdAt" to FieldValue.serverTimestamp()
-            )
-        )
-
-        batch.commit().await()
     }
 
     // --- Local Device-Only Onboarding, Agreement & Privacy Settings ---
@@ -1102,9 +928,9 @@ class FirestoreHappyPlaceRepository(
         val path = "anonymousProgress/$docId"
         try {
             val snap = db.collection("users").document(uid).get().await()
-            val points = (snap.get("devotionPoints") as? Number)?.toInt() ?: 45
-            val streak = (points / 15).coerceAtLeast(1)
-            val percent = ((points * 100) / 250).coerceIn(10, 100)
+            val points = (snap.get("devotionPoints") as? Number)?.toInt() ?: 0
+            val streak = if (points <= 0) 0 else (points / 15).coerceAtLeast(1)
+            val percent = ((points * 100) / 250).coerceIn(0, 100)
             val codeNum = (uid.hashCode().and(0x7fffffff) % 89) + 10
             val existing = db.collection("anonymousProgress").document(docId).get().await()
             if (existing.exists()) {
@@ -1485,13 +1311,44 @@ class FirestoreHappyPlaceRepository(
         }
     }
 
+    suspend fun addDevotionReward(
+        title: String,
+        description: String,
+        pointsCost: Int
+    ): Result<Unit> {
+        val uid = requireUserId()
+        if (title.trim().isEmpty()) return Result.failure(IllegalArgumentException("Enter a reward title."))
+        val docId = newId("rw")
+        val path = "users/$uid/devotionRewards/$docId"
+        return try {
+            db.collection("users").document(uid).collection("devotionRewards").document(docId).set(
+                mapOf(
+                    "userId" to uid,
+                    "title" to title.trim().take(140),
+                    "description" to description.trim().take(500),
+                    "pointsCost" to pointsCost.coerceIn(1, 10_000),
+                    "unlocked" to false,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun setCurrentMood(mood: String) {
         val uid = requireUserId()
-        val cleanMood = mood.trim().ifBlank { "Playful" }.take(60)
+        val cleanMood = mood.trim().take(60)
+        if (cleanMood.isEmpty()) return
         val path = "users/$uid"
         try {
             val snap = db.collection("users").document(uid).get().await()
-            val pts = (snap.get("devotionPoints") as? Number)?.toInt() ?: 45
+            val pts = (snap.get("devotionPoints") as? Number)?.toInt() ?: 0
             db.collection("users").document(uid).update(
                 mapOf(
                     "currentMood" to cleanMood,
@@ -1763,7 +1620,7 @@ class FirestoreHappyPlaceRepository(
                 "userId" to uid,
                 "title" to title.trim().take(140),
                 "note" to note.trim().take(1000),
-                "placeLabel" to placeLabel.trim().ifBlank { "Private Sanctuary" }.take(120),
+                "placeLabel" to placeLabel.trim().take(120),
                 "moodTag" to moodTag.trim().ifBlank { "Devoted" }.take(60),
                 "privacyLevel" to privacyLevel.trim().ifBlank { "Master Only" }.take(40),
                 "photoUri" to (photoUri ?: "").take(1000),
@@ -2073,7 +1930,7 @@ class FirestoreHappyPlaceRepository(
         val path = "users/$memberUid"
         return try {
             val snap = db.collection("users").document(memberUid).get().await()
-            val current = (snap.get("devotionPoints") as? Number)?.toInt() ?: 45
+            val current = (snap.get("devotionPoints") as? Number)?.toInt() ?: 0
             val updated = (current + delta).coerceIn(0, 100_000)
             db.collection("users").document(memberUid).update(
                 mapOf(
@@ -2128,6 +1985,45 @@ class FirestoreHappyPlaceRepository(
                 targetUid = memberUid,
                 title = "New Assignment from Master",
                 body = "${title.trim()} (+$pointsReward pts)",
+                category = "Master"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminAssignDirective(
+        memberUid: String,
+        title: String,
+        instructions: String,
+        cadence: String
+    ): Result<Unit> {
+        if (title.trim().isEmpty()) return Result.failure(IllegalArgumentException("Enter a directive title."))
+        val docId = newId("dir")
+        val path = "users/$memberUid/directives/$docId"
+        return try {
+            db.collection("users").document(memberUid).collection("directives").document(docId).set(
+                mapOf(
+                    "userId" to memberUid,
+                    "title" to title.trim().take(160),
+                    "instructions" to instructions.trim().take(1000),
+                    "cadence" to cadence.trim().ifBlank { "Daily Guidance" }.take(60),
+                    "completed" to false,
+                    "proofUri" to "",
+                    "proofNote" to "",
+                    "proofApprovedByMaster" to false,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            addNotificationForUser(
+                targetUid = memberUid,
+                title = "New Guidance from Master",
+                body = title.trim(),
                 category = "Master"
             )
             Result.success(Unit)
@@ -2219,7 +2115,7 @@ class FirestoreHappyPlaceRepository(
         val path = "users/$uid"
         return try {
             val snap = db.collection("users").document(uid).get().await()
-            val current = (snap.get("devotionPoints") as? Number)?.toInt() ?: 45
+            val current = (snap.get("devotionPoints") as? Number)?.toInt() ?: 0
             val updated = (current + delta).coerceIn(0, 100_000)
             db.collection("users").document(uid).update(
                 mapOf(
@@ -2232,7 +2128,7 @@ class FirestoreHappyPlaceRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
-            45
+            0
         }
     }
 
@@ -2274,7 +2170,7 @@ class FirestoreHappyPlaceRepository(
             interestsCsv = data["interestsCsv"] as? String ?: "",
             boundariesNote = data["boundariesNote"] as? String ?: "",
             city = data["city"] as? String ?: "",
-            roleFocus = data["roleFocus"] as? String ?: "Submissive",
+            roleFocus = data["roleFocus"] as? String ?: "",
             visibilityMode = safeEnumName<ProfileVisibility>(data["visibilityMode"] as? String, ProfileVisibility.PRIVATE.name),
             kycStatus = data["kycStatus"] as? String ?: "NONE",
             identityVerified = data["identityVerified"] as? Boolean ?: false,
@@ -2282,9 +2178,9 @@ class FirestoreHappyPlaceRepository(
             kycIdType = data["kycIdType"] as? String ?: "",
             kycPhotoUri = data["kycPhotoUri"] as? String ?: "",
             accountStatus = safeEnumName<MemberAccountStatus>(data["accountStatus"] as? String, MemberAccountStatus.ACTIVE.name),
-            devotionPoints = (data["devotionPoints"] as? Number)?.toInt() ?: 45,
-            bratLevel = (data["bratLevel"] as? Number)?.toInt() ?: 25,
-            currentMood = data["currentMood"] as? String ?: "Playful",
+            devotionPoints = (data["devotionPoints"] as? Number)?.toInt() ?: 0,
+            bratLevel = (data["bratLevel"] as? Number)?.toInt() ?: 0,
+            currentMood = data["currentMood"] as? String ?: "Not set",
             safewordLevel = safeEnumName<SafewordLevel>(data["safewordLevel"] as? String, SafewordLevel.GREEN.name),
             agreementSigned = data["agreementSigned"] as? Boolean ?: false,
             agreementInitials = data["agreementInitials"] as? String ?: "",
@@ -2296,7 +2192,7 @@ class FirestoreHappyPlaceRepository(
             safetyTimerEndAt = (data["safetyTimerEndAt"] as? Number)?.toLong() ?: 0L,
             safetyTrustedContact = data["safetyTrustedContact"] as? String ?: "",
             safetyLocationNote = data["safetyLocationNote"] as? String ?: "",
-            lastActiveLabel = data["lastActiveLabel"] as? String ?: "Active",
+            lastActiveLabel = data["lastActiveLabel"] as? String ?: "",
             createdAtMillis = timestampMillis(doc, "createdAt")
         )
     }

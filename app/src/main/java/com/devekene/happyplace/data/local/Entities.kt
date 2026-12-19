@@ -1,8 +1,5 @@
 package com.devekene.happyplace.data.local
 
-import androidx.room.Entity
-import androidx.room.PrimaryKey
-
 enum class ProfileVisibility(val label: String, val description: String) {
     PRIVATE("Master Only", "Only you and your Master can see your details and progress."),
     VERIFIED_CIRCLE("Share Anonymous Progress", "Your profile stays private. Only your progress score is shared anonymously."),
@@ -63,9 +60,35 @@ enum class ObedienceRank(val title: String, val minPoints: Int, val nextPoints: 
     }
 }
 
-@Entity(tableName = "user_profile")
+data class DecryptedMessage(
+    val id: Long,
+    val threadId: String,
+    val threadTitle: String,
+    val senderHandle: String,
+    val isFromMe: Boolean,
+    val plainText: String,
+    val cipherPreview: String,
+    val timestamp: Long,
+    val isGroupMessage: Boolean,
+    val mediaType: ChatMediaType = ChatMediaType.TEXT,
+    val mediaUri: String? = null,
+    val isViewOnce: Boolean = false,
+    val isViewed: Boolean = false,
+    val watermarkText: String? = null,
+    val audioDurationSec: Int = 0
+)
+
+data class ChatThreadSummary(
+    val threadId: String,
+    val title: String,
+    val lastSender: String,
+    val lastPreview: String,
+    val lastTimestamp: Long,
+    val isGroup: Boolean
+)
+
 data class UserProfileEntity(
-    @PrimaryKey val uid: String = "local_member",
+    val uid: String,
     val handle: String,
     val displayName: String,
     val email: String,
@@ -81,32 +104,30 @@ data class UserProfileEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "managed_members")
 data class ManagedMemberEntity(
-    @PrimaryKey val memberId: String,
+    val memberId: String,
     val email: String,
     val handle: String,
     val displayName: String,
     val city: String,
     val roleFocus: String,
-    val kycStatus: String = KycReviewStatus.PENDING.name,
+    val kycStatus: String = "NONE",
     val kycFullName: String = "",
     val kycIdType: String = "",
     val kycPhotoUri: String = "",
     val accountStatus: String = MemberAccountStatus.ACTIVE.name,
-    val currentMood: String = "Playful",
+    val currentMood: String = "Not set",
     val safewordLevel: String = SafewordLevel.GREEN.name,
-    val devotionPoints: Int = 45,
-    val obedienceStreakDays: Int = 1,
-    val bratLevel: Int = 25,
+    val devotionPoints: Int = 0,
+    val obedienceStreakDays: Int = 0,
+    val bratLevel: Int = 0,
     val threadId: String,
-    val lastActiveLabel: String = "Active now",
+    val lastActiveLabel: String = "",
     val isLocalUser: Boolean = false
 )
 
-@Entity(tableName = "self_focus_entries")
 data class SelfFocusEntryEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val category: String,
     val title: String,
     val reflectionNote: String,
@@ -115,9 +136,8 @@ data class SelfFocusEntryEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "anonymous_sub_progress")
 data class AnonymousSubProgressEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val anonymousCode: String,
     val milestoneTitle: String,
     val focusArea: String,
@@ -126,9 +146,8 @@ data class AnonymousSubProgressEntity(
     val updatedLabel: String
 )
 
-@Entity(tableName = "master_directives")
 data class MasterDirectiveEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val title: String,
     val guidance: String,
     val category: String,
@@ -139,28 +158,8 @@ data class MasterDirectiveEntity(
     val proofApprovedByMaster: Boolean = false
 )
 
-@Entity(tableName = "encrypted_messages")
-data class EncryptedMessageEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val threadId: String,
-    val threadTitle: String,
-    val senderHandle: String,
-    val isFromMe: Boolean,
-    val cipherTextBase64: String,
-    val ivBase64: String,
-    val timestamp: Long = System.currentTimeMillis(),
-    val isGroupMessage: Boolean = false,
-    val mediaType: String = ChatMediaType.TEXT.name,
-    val mediaUri: String? = null,
-    val isViewOnce: Boolean = false,
-    val isViewed: Boolean = false,
-    val watermarkText: String? = null,
-    val audioDurationSec: Int = 0
-)
-
-@Entity(tableName = "memory_tags")
 data class MemoryTagEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val title: String,
     val note: String,
     val placeLabel: String,
@@ -172,9 +171,8 @@ data class MemoryTagEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "app_notifications")
 data class AppNotificationEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val title: String,
     val body: String,
     val category: String,
@@ -182,13 +180,12 @@ data class AppNotificationEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "vault_media")
 data class VaultMediaEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val title: String,
     val caption: String,
     val category: String,
-    val folder: String = "Boudoir", // Boudoir, Outfits, Lingerie, For Master
+    val folder: String = "Boudoir",
     val imageUri: String? = null,
     val bundledResName: String? = null,
     val isBlurredByDefault: Boolean = true,
@@ -196,17 +193,15 @@ data class VaultMediaEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "kink_checklist")
 data class KinkChecklistEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val name: String,
     val category: String,
     val status: String = KinkConsentStatus.MAYBE.name
 )
 
-@Entity(tableName = "timed_challenges")
 data class TimedChallengeEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val title: String,
     val instructions: String,
     val durationSeconds: Int,
@@ -219,9 +214,8 @@ data class TimedChallengeEntity(
     val assignedByMaster: Boolean = false
 )
 
-@Entity(tableName = "devotion_rewards")
 data class DevotionRewardEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val title: String,
     val description: String,
     val pointsCost: Int,
@@ -229,9 +223,8 @@ data class DevotionRewardEntity(
     val redeemedAt: Long = 0L
 )
 
-@Entity(tableName = "ritual_events")
 data class RitualEventEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val title: String,
     val dayLabel: String,
     val timeLabel: String,
@@ -240,9 +233,8 @@ data class RitualEventEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "custom_play_items")
 data class CustomPlayItemEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val itemType: String, // "DARE" or "CONSEQUENCE"
     val title: String,
     val instructions: String,
@@ -252,9 +244,8 @@ data class CustomPlayItemEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "mood_logs")
 data class MoodLogEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val id: Long = 0,
     val mood: String,
     val devotionPointsSnapshot: Int,
     val dayLabel: String,

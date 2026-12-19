@@ -197,7 +197,7 @@ fun ProfileTab(
                                     color = BloodRedPrimary
                                 )
                                 Text(
-                                    text = userProfile?.roleFocus?.ifBlank { "Devoted Submissive" } ?: "Devoted Submissive",
+                                    text = userProfile?.roleFocus?.ifBlank { "Set your submissive style" } ?: "Set your submissive style",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = InkMuted
                                 )
@@ -654,18 +654,13 @@ private fun UpdateFullProfileDialog(
     var handle by remember { mutableStateOf(userProfile.handle) }
     var displayName by remember { mutableStateOf(userProfile.displayName) }
     var city by remember { mutableStateOf(userProfile.city) }
-    var selectedRole by remember {
-        mutableStateOf(
-            userProfile.roleFocus.ifBlank { DYNAMIC_ROLE_OPTIONS.first() }
-        )
-    }
+    var selectedRole by remember { mutableStateOf(userProfile.roleFocus) }
     val initialList = remember(userProfile.interestsCsv) {
         userProfile.interestsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
     }
     val selectedChips = remember {
         mutableStateListOf<String>().apply {
             addAll(initialList.filter { it in KINK_PREFERENCE_OPTIONS })
-            if (isEmpty()) add("Aftercare")
         }
     }
     var customInterests by remember {
@@ -787,9 +782,9 @@ private fun UpdateFullProfileDialog(
                         FilterChip(
                             selected = isSelected,
                             onClick = {
-                                if (isSelected && selectedChips.size > 1) {
+                                if (isSelected) {
                                     selectedChips.remove(interest)
-                                } else if (!isSelected) {
+                                } else {
                                     selectedChips.add(interest)
                                 }
                             },

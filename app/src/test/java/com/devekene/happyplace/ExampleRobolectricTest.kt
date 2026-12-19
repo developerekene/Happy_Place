@@ -131,6 +131,9 @@ class ExampleRobolectricTest {
             KinkChecklistEntity(id = 1, name = "Silk & Soft Bondage", category = "Restraint", status = KinkConsentStatus.HARD_LIMIT.name),
             KinkChecklistEntity(id = 2, name = "Praise & Degradation", category = "Verbal", status = KinkConsentStatus.YES.name)
         )
+        assertTrue(PlayCatalog.filterSafeDares(checklist, emptyList()).isEmpty())
+        assertTrue(PlayCatalog.filterSafeConsequences(checklist, emptyList()).isEmpty())
+
         val customItems = listOf(
             CustomPlayItemEntity(
                 id = 10,
@@ -139,6 +142,14 @@ class ExampleRobolectricTest {
                 instructions = "Soft ribbon tease.",
                 linkedKinkName = "Silk & Soft Bondage",
                 pointsReward = 35
+            ),
+            CustomPlayItemEntity(
+                id = 11,
+                itemType = "DARE",
+                title = "Affirmation Check-In",
+                instructions = "Share a praise note.",
+                linkedKinkName = "Praise & Degradation",
+                pointsReward = 25
             )
         )
         val filtered = PlayCatalog.filterSafeDares(checklist, customItems)

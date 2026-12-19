@@ -373,6 +373,16 @@ private fun AuthenticatedHappyPlaceApp(
                         )
                     )
                 },
+                onAssignDirective = { memberId, title, instructions, cadence ->
+                    viewModel.dispatch(
+                        AppAction.AdminAssignDirective(
+                            memberId = memberId,
+                            title = title,
+                            instructions = instructions,
+                            cadence = cadence
+                        )
+                    )
+                },
                 onChatWithMember = { member ->
                     viewModel.dispatch(AppAction.AdminOpenMemberChat(member))
                 },
@@ -525,6 +535,7 @@ private fun AuthenticatedHappyPlaceApp(
                 onDeleteVaultMedia = { id -> viewModel.dispatch(AppAction.DeleteVaultMedia(id)) },
                 onUpdateKinkStatus = { id, status -> viewModel.dispatch(AppAction.UpdateKinkChecklistStatus(id, status)) },
                 onAddCustomKink = { name, cat, status -> viewModel.dispatch(AppAction.AddCustomKinkChecklistItem(name, cat, status)) },
+                onAddReward = { title, desc, cost -> viewModel.dispatch(AppAction.AddDevotionReward(title, desc, cost)) },
                 onRedeemReward = { reward -> viewModel.dispatch(AppAction.RedeemDevotionReward(reward)) },
                 onSetBratLevel = { lvl -> viewModel.dispatch(AppAction.SetBratLevel(lvl)) },
                 onConsequenceDrawn = { title -> viewModel.dispatch(AppAction.RecordBratConsequenceDrawn(title)) },

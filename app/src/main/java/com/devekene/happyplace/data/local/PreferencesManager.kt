@@ -44,9 +44,9 @@ data class AppGateState(
     val screenshotProtectionEnabled: Boolean = true,
     val hideDistanceEnabled: Boolean = false,
     val autoLockMinutes: Int = 1,
-    val currentMood: String = "Playful",
-    val devotionPoints: Int = 45,
-    val bratLevel: Int = 25,
+    val currentMood: String = "Not set",
+    val devotionPoints: Int = 0,
+    val bratLevel: Int = 0,
     val safewordLevel: String = SafewordLevel.GREEN.name,
     val discreetModeEnabled: Boolean = false,
     val discreetCoverTitle: String = "Daily Notes",
@@ -143,9 +143,9 @@ class PreferencesManager(private val context: Context) {
             screenshotProtectionEnabled = prefs[Keys.SCREENSHOT_PROTECTION] ?: true,
             hideDistanceEnabled = prefs[Keys.HIDE_DISTANCE] ?: false,
             autoLockMinutes = prefs[Keys.AUTO_LOCK_MINUTES] ?: 1,
-            currentMood = prefs[Keys.CURRENT_MOOD] ?: "Playful",
-            devotionPoints = prefs[Keys.DEVOTION_POINTS] ?: 45,
-            bratLevel = prefs[Keys.BRAT_LEVEL] ?: 25,
+            currentMood = prefs[Keys.CURRENT_MOOD] ?: "Not set",
+            devotionPoints = prefs[Keys.DEVOTION_POINTS] ?: 0,
+            bratLevel = prefs[Keys.BRAT_LEVEL] ?: 0,
             safewordLevel = prefs[Keys.SAFEWORD_LEVEL] ?: SafewordLevel.GREEN.name,
             discreetModeEnabled = prefs[Keys.DISCREET_MODE] ?: false,
             discreetCoverTitle = prefs[Keys.DISCREET_COVER_TITLE] ?: "Daily Notes",
@@ -291,9 +291,9 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun adjustDevotionPoints(delta: Int): Int {
-        var updated = 45
+        var updated = 0
         context.happyPlaceDataStore.edit { prefs ->
-            val current = prefs[Keys.DEVOTION_POINTS] ?: 45
+            val current = prefs[Keys.DEVOTION_POINTS] ?: 0
             updated = (current + delta).coerceAtLeast(0)
             prefs[Keys.DEVOTION_POINTS] = updated
         }

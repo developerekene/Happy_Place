@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,7 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -217,20 +215,6 @@ fun EncryptedChatScreen(
         }
     }
 
-    val quickPrompts = if (isMasterSender) {
-        listOf(
-            "Good girl. Report your headspace.",
-            "Well done. Take a slow breath and kneel.",
-            "Show me tonight's outfit pick."
-        )
-    } else {
-        listOf(
-            "Checking in, Master",
-            "I completed my daily protocol",
-            "Feeling $currentMood right now"
-        )
-    }
-
     VelvetAtmosphericBackground(
         modifier = Modifier
             .fillMaxSize()
@@ -347,8 +331,25 @@ fun EncryptedChatScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (messages.isEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = SoftBlushSurface,
+                                border = BorderStroke(1.dp, HairlineOutline),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "No messages yet. Start your private conversation below.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkMuted,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    }
                     items(messages, key = { it.id }) { msg ->
-                        val isMine = if (isMasterSender) !msg.isFromMe else msg.isFromMe
+                        val isMine = msg.isFromMe
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
@@ -525,18 +526,6 @@ fun EncryptedChatScreen(
                                 }
                             }
                         }
-                    }
-                }
-
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(quickPrompts) { prompt ->
-                        SuggestionChip(
-                            onClick = { draft = prompt },
-                            label = { Text(prompt, style = MaterialTheme.typography.labelMedium) }
-                        )
                     }
                 }
 

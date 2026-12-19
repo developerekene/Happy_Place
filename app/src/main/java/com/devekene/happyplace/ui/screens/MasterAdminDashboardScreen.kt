@@ -102,6 +102,7 @@ fun MasterAdminDashboardScreen(
     onSetMemberStatus: (String, MemberAccountStatus) -> Unit,
     onAdjustPoints: (String, Int, String) -> Unit,
     onAssignTask: (memberId: String, title: String, instructions: String, durationSeconds: Int, pointsReward: Int) -> Unit,
+    onAssignDirective: (memberId: String, title: String, instructions: String, cadence: String) -> Unit,
     onChatWithMember: (ManagedMemberEntity) -> Unit,
     onApproveTaskProof: (String) -> Unit,
     onApproveDirectiveProof: (String) -> Unit,
@@ -113,6 +114,7 @@ fun MasterAdminDashboardScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedSection by remember { mutableStateOf(AdminSection.KYC) }
     var assignTarget by remember { mutableStateOf<ManagedMemberEntity?>(null) }
+    var directiveTarget by remember { mutableStateOf<ManagedMemberEntity?>(null) }
     var rejectTarget by remember { mutableStateOf<ManagedMemberEntity?>(null) }
     var showAddDareDialog by remember { mutableStateOf(false) }
 
@@ -265,16 +267,35 @@ fun MasterAdminDashboardScreen(
                 }
 
                 AdminSection.MEMBERS -> {
-                    items(members, key = { it.memberId }) { member ->
-                        ManagedMemberControlCard(
-                            member = member,
-                            onApproveKyc = { onApproveKyc(member.memberId) },
-                            onChat = { onChatWithMember(member) },
-                            onAssignTask = { assignTarget = member },
-                            onAwardPoints = { onAdjustPoints(member.memberId, 20, "Master praised your devotion") },
-                            onDeductPoints = { onAdjustPoints(member.memberId, -10, "Master discipline adjustment") },
-                            onSetStatus = { status -> onSetMemberStatus(member.memberId, status) }
-                        )
+                    if (members.isEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                                border = BorderStroke(1.dp, HairlineOutline),
+                                modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp)
+                            ) {
+                                Text(
+                                    text = "No submissive accounts have registered yet. New Google sign-ins will appear here in real time.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkMuted,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(members, key = { it.memberId }) { member ->
+                            ManagedMemberControlCard(
+                                member = member,
+                                onApproveKyc = { onApproveKyc(member.memberId) },
+                                onChat = { onChatWithMember(member) },
+                                onAssignTask = { assignTarget = member },
+                                onAssignDirective = { directiveTarget = member },
+                                onAwardPoints = { onAdjustPoints(member.memberId, 20, "Master praised your devotion") },
+                                onDeductPoints = { onAdjustPoints(member.memberId, -10, "Master discipline adjustment") },
+                                onSetStatus = { status -> onSetMemberStatus(member.memberId, status) }
+                            )
+                        }
                     }
                 }
 
@@ -387,39 +408,57 @@ fun MasterAdminDashboardScreen(
                         )
                     }
 
-                    items(vaultMedia, key = { it.id }) { media ->
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (media.isMasterOutfitPick) BloodRedContainer else SoftBlushSurface
-                            ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (media.isMasterOutfitPick) BloodRedPrimary else HairlineOutline
-                            ),
-                            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    if (vaultMedia.isEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                                border = BorderStroke(1.dp, HairlineOutline),
+                                modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${media.folder} • ${media.title}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = InkCharcoal,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (media.isMasterOutfitPick) "Currently Master's Pick for Tonight" else media.caption,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (media.isMasterOutfitPick) BloodRedPrimary else InkMuted
-                                    )
-                                }
-                                TextButton(onClick = { onPickOutfit(media.id) }) {
-                                    Icon(Icons.Filled.Checkroom, contentDescription = null, tint = BloodRedPrimary)
-                                    Text(" Pick", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "No closet photos uploaded by submissives yet.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkMuted,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(vaultMedia, key = { it.id }) { media ->
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (media.isMasterOutfitPick) BloodRedContainer else SoftBlushSurface
+                                ),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (media.isMasterOutfitPick) BloodRedPrimary else HairlineOutline
+                                ),
+                                modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${media.folder} • ${media.title}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = InkCharcoal,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (media.isMasterOutfitPick) "Currently Master's Pick for Tonight" else media.caption,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (media.isMasterOutfitPick) BloodRedPrimary else InkMuted
+                                        )
+                                    }
+                                    TextButton(onClick = { onPickOutfit(media.id) }) {
+                                        Icon(Icons.Filled.Checkroom, contentDescription = null, tint = BloodRedPrimary)
+                                        Text(" Pick", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
@@ -496,9 +535,66 @@ fun MasterAdminDashboardScreen(
         )
     }
 
+    // Assign Guidance / Protocol Directive Dialog
+    directiveTarget?.let { member ->
+        var title by remember { mutableStateOf("") }
+        var instructions by remember { mutableStateOf("") }
+        var cadence by remember { mutableStateOf("Daily") }
+
+        AlertDialog(
+            onDismissRequest = { directiveTarget = null },
+            containerColor = PureWhite,
+            title = { Text("Assign Guidance to ${member.displayName}", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Guidance title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = instructions,
+                        onValueChange = { instructions = it },
+                        label = { Text("Instructions") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cadence,
+                        onValueChange = { cadence = it },
+                        label = { Text("Cadence (e.g. Daily, Evening, Weekly)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onAssignDirective(
+                            member.memberId,
+                            title.trim(),
+                            instructions.trim(),
+                            cadence.trim().ifBlank { "Daily" }
+                        )
+                        directiveTarget = null
+                    }
+                ) {
+                    Text("Send Guidance", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { directiveTarget = null }) { Text("Cancel", color = InkMuted) }
+            }
+        )
+    }
+
     // Reject KYC Reason Dialog
     rejectTarget?.let { member ->
-        var reason by remember { mutableStateOf("Photo was blurry — please re-upload clear government ID.") }
+        var reason by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { rejectTarget = null },
             containerColor = PureWhite,
@@ -508,13 +604,15 @@ fun MasterAdminDashboardScreen(
                     value = reason,
                     onValueChange = { reason = it },
                     label = { Text("Reason for rejection") },
+                    placeholder = { Text("Explain why a new ID photo is needed") },
                     modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
                 TextButton(
+                    enabled = reason.isNotBlank(),
                     onClick = {
-                        onRejectKyc(member.memberId, reason)
+                        onRejectKyc(member.memberId, reason.trim())
                         rejectTarget = null
                     }
                 ) {
@@ -673,6 +771,7 @@ private fun ManagedMemberControlCard(
     onApproveKyc: () -> Unit,
     onChat: () -> Unit,
     onAssignTask: () -> Unit,
+    onAssignDirective: () -> Unit,
     onAwardPoints: () -> Unit,
     onDeductPoints: () -> Unit,
     onSetStatus: (MemberAccountStatus) -> Unit
@@ -712,7 +811,13 @@ private fun ManagedMemberControlCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${member.email} • ${member.lastActiveLabel}",
+                        text = buildString {
+                            append(member.email)
+                            if (member.lastActiveLabel.isNotBlank()) {
+                                append(" • ")
+                                append(member.lastActiveLabel)
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = InkMuted
                     )
@@ -774,6 +879,12 @@ private fun ManagedMemberControlCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                TextButton(
+                    onClick = onAssignDirective,
+                    modifier = Modifier.testTag("admin_assign_directive_${member.memberId}")
+                ) {
+                    Text("+ Guidance", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                }
                 TextButton(onClick = onAwardPoints) {
                     Icon(Icons.Filled.Stars, contentDescription = null, tint = VerifiedEmerald, modifier = Modifier.size(16.dp))
                     Text(" +20 Pts", color = VerifiedEmerald, fontWeight = FontWeight.Bold)

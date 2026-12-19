@@ -190,6 +190,17 @@ class HappyPlaceReduxStore(
                     .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
+            is AppAction.AdminAssignDirective -> scope.launch {
+                repository.adminAssignDirective(
+                    action.memberId,
+                    action.title,
+                    action.instructions,
+                    action.cadence
+                )
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Guidance sent to submissive.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
             is AppAction.AdminOpenMemberChat -> {
                 commit(
                     StoreMutation.SetActiveChat(
@@ -368,6 +379,12 @@ class HappyPlaceReduxStore(
             is AppAction.CompleteTimedChallenge -> scope.launch {
                 val total = repository.completeTimedChallenge(action.challenge, action.proofUri, action.proofNote)
                 commit(StoreMutation.SetStatusBanner("Timed Tease done! +${action.challenge.pointsReward} pts (Total: $total pts)"))
+            }
+
+            is AppAction.AddDevotionReward -> scope.launch {
+                repository.addDevotionReward(action.title, action.description, action.pointsCost)
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Reward '${action.title}' added.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.RedeemDevotionReward -> scope.launch {

@@ -102,6 +102,7 @@ fun MainTabsScreen(
     onDeleteVaultMedia: (Long) -> Unit,
     onUpdateKinkStatus: (Long, KinkConsentStatus) -> Unit,
     onAddCustomKink: (String, String, KinkConsentStatus) -> Unit,
+    onAddReward: (title: String, description: String, pointsCost: Int) -> Unit,
     onRedeemReward: (DevotionRewardEntity) -> Unit,
     onSetBratLevel: (Int) -> Unit,
     onConsequenceDrawn: (String) -> Unit,
@@ -269,6 +270,7 @@ fun MainTabsScreen(
                         MainTab.PLAY -> PlayStudioTab(
                             gateState = gateState,
                             userProfile = userProfile,
+                            selfFocusEntries = selfFocusEntries,
                             vaultMedia = vaultMedia,
                             kinkChecklist = kinkChecklist,
                             timedChallenges = timedChallenges,
@@ -288,6 +290,7 @@ fun MainTabsScreen(
                             onDeleteVaultMedia = onDeleteVaultMedia,
                             onUpdateKinkStatus = onUpdateKinkStatus,
                             onAddCustomKink = onAddCustomKink,
+                            onAddReward = onAddReward,
                             onRedeemReward = onRedeemReward,
                             onSetBratLevel = onSetBratLevel,
                             onConsequenceDrawn = onConsequenceDrawn,

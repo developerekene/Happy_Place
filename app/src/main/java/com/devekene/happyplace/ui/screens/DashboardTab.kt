@@ -460,53 +460,73 @@ fun DashboardTab(
             }
         }
 
-        items(masterDirectives, key = { it.id }) { directive ->
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (directive.isCompleted) VerifiedEmeraldContainer else SoftBlushSurface
-                ),
-                border = BorderStroke(
-                    1.dp,
-                    if (directive.isCompleted) VerifiedEmerald.copy(alpha = 0.45f) else HairlineOutline
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
-                    .clickable { onToggleMasterDirectiveCompleted(directive) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top
+        if (masterDirectives.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
                 ) {
-                    Icon(
-                        imageVector = if (directive.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = if (directive.isCompleted) "Completed" else "Mark complete",
-                        tint = if (directive.isCompleted) VerifiedEmerald else BloodRedPrimary,
-                        modifier = Modifier.size(24.dp)
+                    Text(
+                        text = "No guidance from Master yet. When Master assigns daily guidance or protocols, they will appear here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted,
+                        modifier = Modifier.padding(16.dp)
                     )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                }
+            }
+        } else {
+            items(masterDirectives, key = { it.id }) { directive ->
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (directive.isCompleted) VerifiedEmeraldContainer else SoftBlushSurface
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (directive.isCompleted) VerifiedEmerald.copy(alpha = 0.45f) else HairlineOutline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .clickable { onToggleMasterDirectiveCompleted(directive) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Text(
-                            text = directive.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BloodRedPrimary,
-                            fontWeight = FontWeight.Bold
+                        Icon(
+                            imageVector = if (directive.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                            contentDescription = if (directive.isCompleted) "Completed" else "Mark complete",
+                            tint = if (directive.isCompleted) VerifiedEmerald else BloodRedPrimary,
+                            modifier = Modifier.size(24.dp)
                         )
-                        Text(
-                            text = directive.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InkCharcoal,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = directive.guidance,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = directive.category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BloodRedPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = directive.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = InkCharcoal,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = directive.guidance,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMuted
+                            )
+                        }
                     }
                 }
             }
@@ -534,100 +554,116 @@ fun DashboardTab(
                     )
                 }
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("anon_progress_carousel")
-                ) {
-                    items(anonymousSubProgress, key = { it.id }) { peer ->
-                        Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
-                            border = BorderStroke(1.dp, HairlineOutline),
-                            modifier = Modifier.width(250.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                if (anonymousSubProgress.isEmpty()) {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                        border = BorderStroke(1.dp, HairlineOutline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No anonymous progress has been shared yet. Turn on anonymous progress sharing in Profile to appear here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("anon_progress_carousel")
+                    ) {
+                        items(anonymousSubProgress, key = { it.id }) { peer ->
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                                border = BorderStroke(1.dp, HairlineOutline),
+                                modifier = Modifier.width(250.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.TrendingUp,
-                                            contentDescription = null,
-                                            tint = BloodRedPrimary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Text(
-                                            text = peer.anonymousCode,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = InkCharcoal,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = BloodRedContainer
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.LocalFireDepartment,
+                                                imageVector = Icons.Filled.TrendingUp,
                                                 contentDescription = null,
                                                 tint = BloodRedPrimary,
-                                                modifier = Modifier.size(12.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                             Text(
-                                                text = "${peer.streakDays}d",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = BloodRedPrimary,
+                                                text = peer.anonymousCode,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = InkCharcoal,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = BloodRedContainer
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.LocalFireDepartment,
+                                                    contentDescription = null,
+                                                    tint = BloodRedPrimary,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = "${peer.streakDays}d",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = BloodRedPrimary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
                                     }
-                                }
-                                Text(
-                                    text = peer.milestoneTitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InkCharcoal,
-                                    maxLines = 2
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
                                     Text(
-                                        text = peer.updatedLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InkMuted
+                                        text = peer.milestoneTitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkCharcoal,
+                                        maxLines = 2
                                     )
-                                    Text(
-                                        text = "${peer.completionPercent}%",
-                                        style = MaterialTheme.typography.labelMedium,
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = peer.updatedLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InkMuted
+                                        )
+                                        Text(
+                                            text = "${peer.completionPercent}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = BloodRedPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { peer.completionPercent / 100f },
                                         color = BloodRedPrimary,
-                                        fontWeight = FontWeight.Bold
+                                        trackColor = SoftBlushElevated,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(CircleShape)
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    progress = { peer.completionPercent / 100f },
-                                    color = BloodRedPrimary,
-                                    trackColor = SoftBlushElevated,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                )
                             }
                         }
                     }
@@ -1054,14 +1090,6 @@ private fun AddSelfFocusDialog(
     val levels = listOf("Curious", "Exploring", "Deepening", "Committed")
     var selectedLevel by remember { mutableStateOf("Exploring") }
 
-    val suggestions = when (selectedCategory) {
-        SelfFocusCategory.KINK -> listOf("Sensory Play", "Rope & Restraint", "Praise & Devotion", "Obedience Training")
-        SelfFocusCategory.PROTOCOL -> listOf("Evening Kneeling Check-In", "Ask Permission First", "Daily Gratitude Note")
-        SelfFocusCategory.FANTASY -> listOf("Blindfolded Surrender", "Guided Pleasure Scene", "Devoted Service Roleplay")
-        SelfFocusCategory.WANT -> listOf("Consistent Guidance", "Gentle Aftercare", "Clear Expectations")
-        SelfFocusCategory.DEVELOPMENT -> listOf("Speaking My Limits Clearly", "Staying Present in Subspace")
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = PureWhite,
@@ -1095,33 +1123,11 @@ private fun AddSelfFocusDialog(
                     }
                 }
 
-                Text("Quick ideas (tap to fill)", style = MaterialTheme.typography.labelMedium, color = InkMuted)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    suggestions.forEach { suggestion ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = SoftBlushSurface,
-                            border = BorderStroke(1.dp, HairlineOutline),
-                            modifier = Modifier.clickable { title = suggestion }
-                        ) {
-                            Text(
-                                text = suggestion,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InkCharcoal,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("What would you like to add?") },
-                    placeholder = { Text("e.g. ${suggestions.first()}") },
+                    label = { Text("Title") },
+                    placeholder = { Text("Write your own ${selectedCategory.label.lowercase()} entry") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = BloodRedPrimary,

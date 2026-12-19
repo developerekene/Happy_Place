@@ -158,7 +158,7 @@ fun InteractiveSceneAgreementCard(
                         color = InkCharcoal
                     )
                     Text(
-                        text = "Aftercare Wishes: ${userProfile?.boundariesNote?.ifBlank { "Water, cozy blanket, gentle praise" } ?: "Water, cozy blanket, gentle praise"}",
+                        text = "Aftercare Wishes: ${userProfile?.boundariesNote?.ifBlank { "Not set yet — add your aftercare wishes in Profile" } ?: "Not set yet — add your aftercare wishes in Profile"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkMuted
                     )
@@ -528,66 +528,76 @@ fun DevotionInsightsSection(
                     )
                 }
 
-                val maxVal = (chartLogs.maxOfOrNull { it.devotionPointsSnapshot } ?: 50).coerceAtLeast(20)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp)
-                ) {
-                    val count = chartLogs.size.coerceAtLeast(1)
-                    val slotW = size.width / count
-                    val barW = (slotW * 0.48f).coerceAtMost(36.dp.toPx())
-                    chartLogs.forEachIndexed { idx, log ->
-                        val ratio = (log.devotionPointsSnapshot.toFloat() / maxVal.toFloat()).coerceIn(0.12f, 1f)
-                        val barH = size.height * ratio
-                        val left = idx * slotW + (slotW - barW) / 2f
-                        drawRoundRect(
-                            color = SoftBlushElevated,
-                            topLeft = Offset(left, 0f),
-                            size = Size(barW, size.height),
-                            cornerRadius = CornerRadius(10f, 10f)
-                        )
-                        drawRoundRect(
-                            color = BloodRedPrimary,
-                            topLeft = Offset(left, size.height - barH),
-                            size = Size(barW, barH),
-                            cornerRadius = CornerRadius(10f, 10f)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    chartLogs.forEach { log ->
-                        Text(
-                            text = log.dayLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkMuted
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("Top Headspaces Logged:", style = MaterialTheme.typography.labelMedium, color = InkCharcoal, fontWeight = FontWeight.SemiBold)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    moodCounts.forEach { (mood, count) ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = PureWhite,
-                            border = BorderStroke(1.dp, HairlineOutline)
-                        ) {
-                            Text(
-                                text = "$mood ($count)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = BloodRedPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                if (chartLogs.isEmpty()) {
+                    Text(
+                        text = "No headspace or devotion logs yet. Select your headspace on Home to start tracking insights.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted
+                    )
+                } else {
+                    val maxVal = (chartLogs.maxOfOrNull { it.devotionPointsSnapshot } ?: 20).coerceAtLeast(20)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                    ) {
+                        val count = chartLogs.size.coerceAtLeast(1)
+                        val slotW = size.width / count
+                        val barW = (slotW * 0.48f).coerceAtMost(36.dp.toPx())
+                        chartLogs.forEachIndexed { idx, log ->
+                            val ratio = (log.devotionPointsSnapshot.toFloat() / maxVal.toFloat()).coerceIn(0.12f, 1f)
+                            val barH = size.height * ratio
+                            val left = idx * slotW + (slotW - barW) / 2f
+                            drawRoundRect(
+                                color = SoftBlushElevated,
+                                topLeft = Offset(left, 0f),
+                                size = Size(barW, size.height),
+                                cornerRadius = CornerRadius(10f, 10f)
                             )
+                            drawRoundRect(
+                                color = BloodRedPrimary,
+                                topLeft = Offset(left, size.height - barH),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(10f, 10f)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        chartLogs.forEach { log ->
+                            Text(
+                                text = log.dayLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkMuted
+                            )
+                        }
+                    }
+
+                    if (moodCounts.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Top Headspaces Logged:", style = MaterialTheme.typography.labelMedium, color = InkCharcoal, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            moodCounts.forEach { (mood, count) ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PureWhite,
+                                    border = BorderStroke(1.dp, HairlineOutline)
+                                ) {
+                                    Text(
+                                        text = "$mood ($count)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BloodRedPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

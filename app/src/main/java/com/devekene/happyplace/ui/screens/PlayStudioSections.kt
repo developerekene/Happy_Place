@@ -65,11 +65,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
-import com.devekene.happyplace.R
 import com.devekene.happyplace.data.local.BratConsequenceItem
 import com.devekene.happyplace.data.local.DevotionRewardEntity
 import com.devekene.happyplace.data.local.KinkChecklistEntity
@@ -163,9 +161,24 @@ fun SensualMediaVaultSection(
             }
         }
 
+        if (filteredVault.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                border = BorderStroke(1.dp, HairlineOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "No photos in this folder yet. Tap '+ Add' above to save your own private photos blurred.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        }
+
         filteredVault.forEach { item ->
             val isRevealed = revealedMap[item.id] == true
-            val drawableRes = resolveBundledVaultDrawable(item.bundledResName)
 
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -191,14 +204,7 @@ fun SensualMediaVaultSection(
                             Modifier.fillMaxSize()
                         }
 
-                        if (drawableRes != null) {
-                            Image(
-                                painter = painterResource(id = drawableRes),
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = imageMod
-                            )
-                        } else if (!item.imageUri.isNullOrBlank()) {
+                        if (!item.imageUri.isNullOrBlank()) {
                             Image(
                                 painter = rememberAsyncImagePainter(model = item.imageUri),
                                 contentDescription = item.title,
@@ -271,10 +277,8 @@ fun SensualMediaVaultSection(
                             Text(item.title, style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.SemiBold)
                             Text(item.caption, style = MaterialTheme.typography.bodySmall, color = InkMuted)
                         }
-                        if (item.bundledResName == null) {
-                            IconButton(onClick = { onDeleteVaultMedia(item.id) }) {
-                                Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete photo", tint = InkMuted)
-                            }
+                        IconButton(onClick = { onDeleteVaultMedia(item.id) }) {
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete photo", tint = InkMuted)
                         }
                     }
                 }
@@ -317,14 +321,6 @@ fun SensualMediaVaultSection(
     }
 }
 
-private fun resolveBundledVaultDrawable(name: String?): Int? = when (name) {
-    "img_sensual_silk" -> R.drawable.img_sensual_silk
-    "img_sensual_blindfold" -> R.drawable.img_sensual_blindfold
-    "img_sensual_boudoir" -> R.drawable.img_sensual_boudoir
-    "img_sensual_candlelight" -> R.drawable.img_sensual_candlelight
-    else -> null
-}
-
 @Composable
 fun KinkChecklistSection(
     items: List<KinkChecklistEntity>,
@@ -345,6 +341,22 @@ fun KinkChecklistSection(
             TextButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("kink_checklist_add_button")) {
                 Icon(Icons.Filled.Add, contentDescription = "Add kink", tint = BloodRedPrimary)
                 Text(" Add", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (items.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                border = BorderStroke(1.dp, HairlineOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Your Yes / Maybe / Hard-Limit checklist is empty. Tap '+ Add' above to define your boundaries.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    modifier = Modifier.padding(16.dp)
+                )
             }
         }
 
@@ -468,9 +480,18 @@ fun BratMeterAndJarSection(
                 colors = SliderDefaults.colors(thumbColor = BloodRedPrimary, activeTrackColor = BloodRedPrimary, inactiveTrackColor = SoftBlushElevated)
             )
 
+            if (safeConsequences.isEmpty()) {
+                Text(
+                    text = "Your Consequence Jar is empty. Tap '+ Custom' above to add playful consequences.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted
+                )
+            }
+
             SanctuaryPrimaryButton(
                 text = "Draw from the Consequence Jar (${safeConsequences.size})",
                 icon = Icons.Filled.Shuffle,
+                enabled = safeConsequences.isNotEmpty(),
                 testTag = "brat_jar_draw_button",
                 onClick = {
                     if (safeConsequences.isNotEmpty()) {
@@ -519,11 +540,42 @@ fun BratMeterAndJarSection(
 fun DevotionRewardsSection(
     devotionPoints: Int,
     rewards: List<DevotionRewardEntity>,
+    onAddReward: (title: String, description: String, pointsCost: Int) -> Unit,
     onRedeemReward: (DevotionRewardEntity) -> Unit
 ) {
+    var showAddDialog by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("devotion_rewards_section"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Devotion Rewards ($devotionPoints pts available)", style = MaterialTheme.typography.titleLarge, color = InkCharcoal, fontWeight = FontWeight.Bold)
-        Text("Earn points from daily protocols, dares, and timers—then unlock Master treats.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Devotion Rewards ($devotionPoints pts)", style = MaterialTheme.typography.titleLarge, color = InkCharcoal, fontWeight = FontWeight.Bold)
+                Text("Earn points from daily protocols, dares, and timers—then unlock Master treats.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            }
+            TextButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("reward_add_button")) {
+                Icon(Icons.Filled.Add, contentDescription = "Add reward", tint = BloodRedPrimary)
+                Text(" Add", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (rewards.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                border = BorderStroke(1.dp, HairlineOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "No rewards created yet. Tap '+ Add' above to define treats you can unlock with Devotion Points.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        }
 
         rewards.forEach { reward ->
             val canAfford = devotionPoints >= reward.pointsCost
@@ -564,6 +616,40 @@ fun DevotionRewardsSection(
             }
         }
     }
+
+    if (showAddDialog) {
+        var title by remember { mutableStateOf("") }
+        var description by remember { mutableStateOf("") }
+        var costText by remember { mutableStateOf("50") }
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = PureWhite,
+            title = { Text("Add Devotion Reward", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Reward Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Description") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = costText,
+                        onValueChange = { if (it.all(Char::isDigit)) costText = it },
+                        label = { Text("Points Cost") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onAddReward(title, description, (costText.toIntOrNull() ?: 50).coerceAtLeast(1))
+                        showAddDialog = false
+                    }
+                ) { Text("Save", color = BloodRedPrimary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = InkMuted) } }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -585,6 +671,22 @@ fun RitualCalendarSection(
             TextButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("ritual_add_button")) {
                 Icon(Icons.Filled.Add, contentDescription = "Add ritual", tint = BloodRedPrimary)
                 Text(" Add", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (rituals.isEmpty()) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                border = BorderStroke(1.dp, HairlineOutline),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "No rituals scheduled yet. Tap '+ Add' above to plan your first ritual or scene.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    modifier = Modifier.padding(16.dp)
+                )
             }
         }
 

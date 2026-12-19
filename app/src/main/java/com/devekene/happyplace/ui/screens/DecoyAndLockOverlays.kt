@@ -129,14 +129,7 @@ fun DecoyNotesOverlay(
     coverTitle: String,
     onExitDecoy: () -> Unit
 ) {
-    var noteBody by remember {
-        mutableStateOf(
-            "• Pick up oat milk, coffee beans, and fresh spinach\n" +
-                "• Call dentist to confirm Thursday 2:00 PM\n" +
-                "• Water indoor plants & clean desk\n" +
-                "• Finish reading chapter 6 tonight"
-        )
-    }
+    var noteBody by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = Color(0xFFFAFAFA),
@@ -185,7 +178,7 @@ fun DecoyNotesOverlay(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Today's Errands & Reminders",
+                text = "Quick Notes",
                 style = MaterialTheme.typography.titleMedium,
                 color = Color(0xFF37474F),
                 fontWeight = FontWeight.Bold
@@ -193,12 +186,13 @@ fun DecoyNotesOverlay(
             OutlinedTextField(
                 value = noteBody,
                 onValueChange = { noteBody = it },
+                placeholder = { Text("Start writing a note...") },
                 minLines = 8,
                 modifier = Modifier.fillMaxWidth()
             )
             HorizontalDivider(color = HairlineOutline)
             Text(
-                text = "Last edited just now • Saved on device",
+                text = "Saved on device",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFF78909C)
             )
