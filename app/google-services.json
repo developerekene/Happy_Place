@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "618930261624",
+    "project_id": "happyplace-f6f93",
+    "storage_bucket": "happyplace-f6f93.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618930261624:android:8e2e6f5fab496c4925e78d",
+        "android_client_info": {
+          "package_name": "com.devekene.happyplace"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "618930261624-qpeli0l5j31cd8klnbomf2l8bipe0smn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.devekene.happyplace",
+            "certificate_hash": "129f0aa9a0574594b8d291e0fd6869ad17b7ee5b"
+          }
+        },
+        {
+          "client_id": "618930261624-fjdbr7ursga7eouiali8oar80n68t3b0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCKyS6XManQZlBJEbIwcxwX-8CZw0gCyRY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "618930261624-fjdbr7ursga7eouiali8oar80n68t3b0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
