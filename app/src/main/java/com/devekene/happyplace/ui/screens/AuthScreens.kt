@@ -86,11 +86,12 @@ fun GoogleAuthScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var ageConfirmed by remember { mutableStateOf(true) }
+    var autoSignInJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     // Attempt silent auto sign-in for returning Google members (never blocks UI)
     LaunchedEffect(autoSignInEnabled) {
         if (autoSignInEnabled) {
-            GoogleAuthHelper.attemptAutoSignIn(
+            autoSignInJob = GoogleAuthHelper.attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
                 onAuthSuccess = { user -> onSignedIn(user) },
@@ -261,6 +262,8 @@ fun GoogleAuthScreen(
                         } else {
                             Button(
                                 onClick = {
+                                    autoSignInJob?.cancel()
+                                    autoSignInJob = null
                                     errorMessage = null
                                     isSigningIn = true
                                     GoogleAuthHelper.onGoogleSignInClicked(
@@ -274,8 +277,9 @@ fun GoogleAuthScreen(
                                             isSigningIn = false
                                             errorMessage = msg
                                         },
-                                        onAuthCancelled = {
+                                        onAuthCancelled = { msg ->
                                             isSigningIn = false
+                                            errorMessage = msg
                                         },
                                         scope = scope
                                     )

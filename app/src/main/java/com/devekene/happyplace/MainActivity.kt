@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -91,9 +92,11 @@ class MainActivity : FragmentActivity() {
                 val crypto = remember { CryptoManager() }
                 val credentialManager = remember(context) { CredentialManager.create(context) }
 
-                // Auth-gated root: Firestore listeners are ONLY created when firebaseUser != null
-                val firebaseUser by remember { Firebase.auth.authStateFlow() }
-                    .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+                // Auth-gated root: collectAsState ensures auth emissions are never missed while the Google Sign-In sheet pauses MainActivity
+                val authStreamUser by remember { Firebase.auth.authStateFlow() }
+                    .collectAsState(initial = Firebase.auth.currentUser)
+                var signedInUserOverride by remember { mutableStateOf<FirebaseUser?>(null) }
+                val firebaseUser = authStreamUser ?: signedInUserOverride
                 val localGate by prefsManager.gateState
                     .collectAsStateWithLifecycle(initialValue = AppGateState())
 
@@ -164,7 +167,8 @@ class MainActivity : FragmentActivity() {
                         GoogleAuthScreen(
                             infoMessage = authInfoBanner,
                             autoSignInEnabled = !suppressAutoSignIn,
-                            onSignedIn = {
+                            onSignedIn = { user ->
+                                signedInUserOverride = user
                                 suppressAutoSignIn = false
                                 authInfoBanner = null
                             }
@@ -172,12 +176,13 @@ class MainActivity : FragmentActivity() {
                     }
 
                     else -> {
-                        val signedInUser = firebaseUser!!
+                        val signedInUser = firebaseUser
                         key(signedInUser.uid) {
                             AuthenticatedSanctuaryHost(
                                 activity = activity,
                                 firebaseUser = signedInUser,
                                 onSignOut = { viewModel ->
+                                    signedInUserOverride = null
                                     suppressAutoSignIn = true
                                     authInfoBanner = "You have been signed out."
                                     GoogleAuthHelper.signOutGoogle(
