@@ -3,6 +3,7 @@ package com.devekene.happyplace.store
 import com.devekene.happyplace.data.local.AgreementPdfHelper
 import com.devekene.happyplace.data.local.DecryptedMessage
 import com.devekene.happyplace.data.local.HappyPlaceRepository
+import com.devekene.happyplace.data.local.SafewordLevel
 import com.devekene.happyplace.ui.navigation.AppScreen
 import com.devekene.happyplace.ui.navigation.MainTab
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,8 @@ internal sealed interface StoreMutation {
     data class UpdatePdf(val transform: (AgreementPdfUiState) -> AgreementPdfUiState) : StoreMutation
     data class SetActiveChat(val target: ActiveChatTarget?, val screen: AppScreen) : StoreMutation
     data class SetStatusBanner(val message: String?) : StoreMutation
+    data class SetDecoyVisible(val visible: Boolean) : StoreMutation
+    data class SetPinLock(val locked: Boolean, val error: String? = null) : StoreMutation
     data class Hydrate(val transform: (AppState) -> AppState) : StoreMutation
 }
 
@@ -51,12 +54,21 @@ internal fun appReducer(state: AppState, mutation: StoreMutation): AppState = wh
         lastSyncedAction = if (mutation.target != null) "OPEN_CHAT" else "CLOSE_CHAT"
     )
     is StoreMutation.SetStatusBanner -> state.copy(statusBanner = mutation.message)
+    is StoreMutation.SetDecoyVisible -> state.copy(
+        isDecoyVisible = mutation.visible,
+        lastSyncedAction = if (mutation.visible) "SHOW_DECOY" else "HIDE_DECOY"
+    )
+    is StoreMutation.SetPinLock -> state.copy(
+        isPinLocked = mutation.locked,
+        pinError = mutation.error,
+        lastSyncedAction = if (mutation.locked) "PIN_LOCKED" else "PIN_UNLOCKED"
+    )
     is StoreMutation.Hydrate -> mutation.transform(state)
 }
 
 /**
- * Redux Store + Simulated Persistent Backend Middleware.
- * All UI events flow through dispatch(AppAction) -> middleware (Room + DataStore persistence) -> pure appReducer -> StateFlow<AppState>.
+ * Redux Store + Persistent Local Backend Middleware.
+ * All UI events flow through dispatch(AppAction) -> middleware (Room + DataStore) -> pure appReducer -> StateFlow<AppState>.
  */
 class HappyPlaceReduxStore(
     private val repository: HappyPlaceRepository,
@@ -109,6 +121,31 @@ class HappyPlaceReduxStore(
                 commit(StoreMutation.Hydrate { it.copy(notifications = alerts) })
             }
         }
+        scope.launch {
+            repository.vaultMedia.collect { media ->
+                commit(StoreMutation.Hydrate { it.copy(vaultMedia = media) })
+            }
+        }
+        scope.launch {
+            repository.kinkChecklist.collect { checklist ->
+                commit(StoreMutation.Hydrate { it.copy(kinkChecklist = checklist) })
+            }
+        }
+        scope.launch {
+            repository.timedChallenges.collect { challenges ->
+                commit(StoreMutation.Hydrate { it.copy(timedChallenges = challenges) })
+            }
+        }
+        scope.launch {
+            repository.devotionRewards.collect { rewards ->
+                commit(StoreMutation.Hydrate { it.copy(devotionRewards = rewards) })
+            }
+        }
+        scope.launch {
+            repository.ritualEvents.collect { rituals ->
+                commit(StoreMutation.Hydrate { it.copy(ritualEvents = rituals) })
+            }
+        }
     }
 
     private fun commit(mutation: StoreMutation) {
@@ -129,6 +166,9 @@ class HappyPlaceReduxStore(
                     else -> AppScreen.MAIN_TABS
                 }
                 commit(StoreMutation.SetScreen(nextScreen, "RESOLVE_DESTINATION"))
+                if (nextScreen == AppScreen.MAIN_TABS && gate.pinEnabled) {
+                    commit(StoreMutation.SetPinLock(true))
+                }
             }
 
             AppAction.CompleteOnboarding -> scope.launch {
@@ -149,6 +189,14 @@ class HappyPlaceReduxStore(
 
             is AppAction.SelectTab -> {
                 commit(StoreMutation.SetTab(action.tab))
+            }
+
+            AppAction.OpenAftercareMode -> {
+                commit(StoreMutation.SetScreen(AppScreen.AFTERCARE, "OPEN_AFTERCARE"))
+            }
+
+            AppAction.CloseAftercareMode -> {
+                commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "CLOSE_AFTERCARE"))
             }
 
             is AppAction.SubmitAndDownloadAgreement -> scope.launch {
@@ -240,6 +288,7 @@ class HappyPlaceReduxStore(
                 repository.loginWithCredentials(action.emailOrHandle, action.password)
                     .onSuccess {
                         commit(StoreMutation.UpdateAuth({ AuthUiState() }, "LOGIN_SUCCESS"))
+                        commit(StoreMutation.SetPinLock(false))
                         commit(StoreMutation.SetTab(MainTab.DASHBOARD))
                         commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "LOGIN_TO_HOME"))
                     }
@@ -319,12 +368,15 @@ class HappyPlaceReduxStore(
             AppAction.BiometricUnlockSuccess -> scope.launch {
                 repository.markBiometricEnrolled()
                 commit(StoreMutation.UpdateAuth({ AuthUiState() }, "BIOMETRIC_UNLOCK"))
+                commit(StoreMutation.SetPinLock(false))
                 commit(StoreMutation.SetTab(MainTab.DASHBOARD))
                 commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "BIOMETRIC_TO_HOME"))
             }
 
             AppAction.Logout -> scope.launch {
                 repository.logoutSession()
+                commit(StoreMutation.SetDecoyVisible(false))
+                commit(StoreMutation.SetPinLock(false))
                 commit(StoreMutation.SetActiveChat(null, AppScreen.LOGIN))
                 commit(StoreMutation.UpdateAuth({ AuthUiState(infoMessage = "You have been signed out.") }, "LOGOUT"))
             }
@@ -335,12 +387,8 @@ class HappyPlaceReduxStore(
 
             is AppAction.CompleteKycVerification -> scope.launch {
                 repository.completeKycVerification(action.fullName, action.idType, action.idPhotoUri)
-                    .onSuccess {
-                        commit(StoreMutation.SetStatusBanner("18+ identity verification complete!"))
-                    }
-                    .onFailure { err ->
-                        commit(StoreMutation.SetStatusBanner(err.message ?: "Unable to verify identity."))
-                    }
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("18+ identity verification complete!")) }
+                    .onFailure { err -> commit(StoreMutation.SetStatusBanner(err.message ?: "Unable to verify identity.")) }
             }
 
             is AppAction.UpdateFullProfile -> scope.launch {
@@ -395,9 +443,37 @@ class HappyPlaceReduxStore(
                     .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
+            is AppAction.SendVoiceMessage -> scope.launch {
+                repository.sendVoiceMessage(action.threadId, action.threadTitle, action.audioPath, action.durationSeconds)
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Voice whisper sent to Master (+10 pts).")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
+            is AppAction.SendPhotoMessage -> scope.launch {
+                repository.sendPhotoMessage(
+                    threadId = action.threadId,
+                    threadTitle = action.threadTitle,
+                    photoUri = action.photoUri,
+                    caption = action.caption,
+                    isViewOnce = action.isViewOnce,
+                    includeWatermark = action.includeWatermark
+                ).onSuccess {
+                    commit(
+                        StoreMutation.SetStatusBanner(
+                            if (action.isViewOnce) "View-once naughty photo sent (+10 pts)."
+                            else "Private photo sent to Master (+10 pts)."
+                        )
+                    )
+                }.onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
+            is AppAction.MarkMessageViewed -> scope.launch {
+                repository.markMessageViewed(action.messageId)
+            }
+
             is AppAction.AddSelfFocusEntry -> scope.launch {
                 repository.addSelfFocusEntry(action.category, action.title, action.reflectionNote, action.focusLevel)
-                    .onSuccess { commit(StoreMutation.SetStatusBanner("Added to ${action.category.label}.")) }
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Added to ${action.category.label} (+5 pts).")) }
                     .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
@@ -413,6 +489,141 @@ class HappyPlaceReduxStore(
             is AppAction.ToggleMasterDirective -> scope.launch {
                 repository.toggleMasterDirectiveCompleted(action.directive)
                     .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
+            // 15 New Features Handlers
+            is AppAction.AddVaultMedia -> scope.launch {
+                repository.addVaultMedia(action.title, action.caption, action.category, action.imageUri)
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Saved blurred in your Sensual Vault (+10 pts).")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
+            is AppAction.DeleteVaultMedia -> scope.launch {
+                repository.deleteVaultMedia(action.id)
+                commit(StoreMutation.SetStatusBanner("Removed from Sensual Vault."))
+            }
+
+            is AppAction.UpdateKinkChecklistStatus -> scope.launch {
+                repository.updateKinkChecklistStatus(action.id, action.status)
+            }
+
+            is AppAction.AddCustomKinkChecklistItem -> scope.launch {
+                repository.addCustomKinkChecklistItem(action.name, action.category, action.status)
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Added '${action.name}' to your Yes/Maybe/Hard-Limit list.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
+            is AppAction.CompleteDareWheel -> scope.launch {
+                val total = repository.completeDareWheel(action.dareTitle, action.pointsReward)
+                commit(StoreMutation.SetStatusBanner("Dare complete! +${action.pointsReward} pts (Total: $total pts)"))
+            }
+
+            is AppAction.CompleteTimedChallenge -> scope.launch {
+                val total = repository.completeTimedChallenge(action.challenge)
+                commit(StoreMutation.SetStatusBanner("Timed Tease done! +${action.challenge.pointsReward} pts (Total: $total pts)"))
+            }
+
+            is AppAction.RedeemDevotionReward -> scope.launch {
+                repository.redeemDevotionReward(action.reward)
+                    .onSuccess { remaining ->
+                        commit(StoreMutation.SetStatusBanner("Unlocked '${action.reward.title}'! ($remaining pts left)"))
+                    }
+                    .onFailure { err ->
+                        commit(StoreMutation.SetStatusBanner(err.message ?: "Unable to redeem reward."))
+                    }
+            }
+
+            is AppAction.SetCurrentMood -> scope.launch {
+                repository.setCurrentMood(action.mood)
+                commit(StoreMutation.SetStatusBanner("Headspace set to: ${action.mood}"))
+            }
+
+            is AppAction.SetBratLevel -> scope.launch {
+                repository.setBratLevel(action.level)
+            }
+
+            is AppAction.RecordBratConsequenceDrawn -> scope.launch {
+                repository.recordBratConsequenceDrawn(action.title)
+                commit(StoreMutation.SetStatusBanner("Consequence drawn: ${action.title}"))
+            }
+
+            is AppAction.SetSafewordLevel -> scope.launch {
+                repository.setSafewordLevel(action.level)
+                if (action.level == SafewordLevel.RED) {
+                    commit(StoreMutation.SetScreen(AppScreen.AFTERCARE, "SAFEWORD_RED_AFTERCARE"))
+                    commit(StoreMutation.SetStatusBanner("RED safeword sent to Master. Calm Aftercare Mode opened."))
+                } else {
+                    commit(StoreMutation.SetStatusBanner("Safeword updated to ${action.level.label}: ${action.level.summary}"))
+                }
+            }
+
+            AppAction.SignalNeedAftercare -> scope.launch {
+                repository.signalNeedAftercare()
+                commit(StoreMutation.SetStatusBanner("Master notified: you need gentle aftercare right now."))
+            }
+
+            is AppAction.AddRitualEvent -> scope.launch {
+                repository.addRitualEvent(action.title, action.dayLabel, action.timeLabel, action.category)
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Ritual added to your calendar.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
+            is AppAction.ToggleRitualEvent -> scope.launch {
+                repository.toggleRitualEvent(action.event)
+            }
+
+            is AppAction.DeleteRitualEvent -> scope.launch {
+                repository.deleteRitualEvent(action.id)
+            }
+
+            is AppAction.SetDecoyVisible -> {
+                commit(StoreMutation.SetDecoyVisible(action.visible))
+            }
+
+            is AppAction.UpdateDiscreetMode -> scope.launch {
+                repository.updateDiscreetMode(action.enabled, action.coverTitle)
+                commit(
+                    StoreMutation.SetStatusBanner(
+                        if (action.enabled) "Discreet cover turned on." else "Discreet cover turned off."
+                    )
+                )
+            }
+
+            is AppAction.UpdateAutoLockMinutes -> scope.launch {
+                repository.updateAutoLockMinutes(action.minutes)
+                val label = if (action.minutes == 0) "Off" else "${action.minutes} min"
+                commit(StoreMutation.SetStatusBanner("Auto-lock timer set to $label."))
+            }
+
+            is AppAction.SetPrivacyPin -> scope.launch {
+                repository.setPrivacyPin(action.pin)
+                    .onSuccess {
+                        commit(
+                            StoreMutation.SetStatusBanner(
+                                if (action.pin == null) "Privacy PIN removed." else "4-digit Privacy PIN saved."
+                            )
+                        )
+                    }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
+            }
+
+            AppAction.LockWithPin -> {
+                if (_state.value.gateState.pinEnabled) {
+                    commit(StoreMutation.SetPinLock(true, null))
+                }
+            }
+
+            is AppAction.VerifyPrivacyPin -> scope.launch {
+                val ok = repository.verifyPrivacyPin(action.enteredPin)
+                if (ok) {
+                    commit(StoreMutation.SetPinLock(false, null))
+                } else {
+                    commit(StoreMutation.SetPinLock(true, "Incorrect PIN. Please try again."))
+                }
+            }
+
+            AppAction.UnlockPinViaBiometric -> {
+                commit(StoreMutation.SetPinLock(false, null))
             }
 
             is AppAction.AddMemoryTag -> scope.launch {

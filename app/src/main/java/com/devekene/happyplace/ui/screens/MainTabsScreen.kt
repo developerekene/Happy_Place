@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
@@ -43,12 +45,19 @@ import com.devekene.happyplace.data.local.AnonymousSubProgressEntity
 import com.devekene.happyplace.data.local.AppGateState
 import com.devekene.happyplace.data.local.AppNotificationEntity
 import com.devekene.happyplace.data.local.ChatThreadSummary
+import com.devekene.happyplace.data.local.DevotionRewardEntity
+import com.devekene.happyplace.data.local.KinkChecklistEntity
+import com.devekene.happyplace.data.local.KinkConsentStatus
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
 import com.devekene.happyplace.data.local.MemoryTagEntity
 import com.devekene.happyplace.data.local.ProfileVisibility
+import com.devekene.happyplace.data.local.RitualEventEntity
+import com.devekene.happyplace.data.local.SafewordLevel
 import com.devekene.happyplace.data.local.SelfFocusCategory
 import com.devekene.happyplace.data.local.SelfFocusEntryEntity
+import com.devekene.happyplace.data.local.TimedChallengeEntity
 import com.devekene.happyplace.data.local.UserProfileEntity
+import com.devekene.happyplace.data.local.VaultMediaEntity
 import com.devekene.happyplace.store.MasterChatReadiness
 import com.devekene.happyplace.ui.components.VelvetAtmosphericBackground
 import com.devekene.happyplace.ui.navigation.MainTab
@@ -70,9 +79,34 @@ fun MainTabsScreen(
     chatThreads: List<ChatThreadSummary>,
     memories: List<MemoryTagEntity>,
     notifications: List<AppNotificationEntity>,
+    vaultMedia: List<VaultMediaEntity>,
+    kinkChecklist: List<KinkChecklistEntity>,
+    timedChallenges: List<TimedChallengeEntity>,
+    devotionRewards: List<DevotionRewardEntity>,
+    ritualEvents: List<RitualEventEntity>,
     statusBanner: String?,
     onClearStatusBanner: () -> Unit,
     onOpenMasterChat: () -> Unit,
+    onOpenAftercare: () -> Unit,
+    onQuickHide: () -> Unit,
+    onSetCurrentMood: (String) -> Unit,
+    onSetSafeword: (SafewordLevel) -> Unit,
+    onCompleteDare: (String, Int) -> Unit,
+    onCompleteTimedChallenge: (TimedChallengeEntity) -> Unit,
+    onAddVaultMedia: (title: String, caption: String, category: String, uri: String) -> Unit,
+    onDeleteVaultMedia: (Long) -> Unit,
+    onUpdateKinkStatus: (Long, KinkConsentStatus) -> Unit,
+    onAddCustomKink: (String, String, KinkConsentStatus) -> Unit,
+    onRedeemReward: (DevotionRewardEntity) -> Unit,
+    onSetBratLevel: (Int) -> Unit,
+    onConsequenceDrawn: (String) -> Unit,
+    onAddRitual: (title: String, day: String, time: String, category: String) -> Unit,
+    onToggleRitual: (RitualEventEntity) -> Unit,
+    onDeleteRitual: (Long) -> Unit,
+    onUpdateDiscreetMode: (enabled: Boolean, coverTitle: String?) -> Unit,
+    onUpdateAutoLockMinutes: (Int) -> Unit,
+    onSetPrivacyPin: (String?) -> Unit,
+    onLockWithPinNow: () -> Unit,
     onCompleteKyc: (fullName: String, idType: String, idPhotoUri: String) -> Unit,
     onAddSelfFocusEntry: (
         category: SelfFocusCategory,
@@ -199,6 +233,7 @@ fun MainTabsScreen(
 
                     when (selectedTab) {
                         MainTab.DASHBOARD -> DashboardTab(
+                            gateState = gateState,
                             userProfile = userProfile,
                             masterReadiness = masterReadiness,
                             selfFocusEntries = selfFocusEntries,
@@ -208,12 +243,41 @@ fun MainTabsScreen(
                             memories = memories,
                             onOpenMasterChat = onOpenMasterChat,
                             onNavigateToProfile = { onSelectTab(MainTab.PROFILE) },
+                            onNavigateToPlay = { onSelectTab(MainTab.PLAY) },
+                            onOpenAftercare = onOpenAftercare,
+                            onQuickHide = onQuickHide,
+                            onSetCurrentMood = onSetCurrentMood,
                             onAddSelfFocusEntry = onAddSelfFocusEntry,
                             onToggleSelfFocusCompleted = onToggleSelfFocusCompleted,
                             onDeleteSelfFocusEntry = onDeleteSelfFocusEntry,
                             onToggleMasterDirectiveCompleted = onToggleMasterDirectiveCompleted,
                             onAddMemoryTag = onAddMemoryTag,
                             onDeleteMemory = onDeleteMemory
+                        )
+                        MainTab.PLAY -> PlayStudioTab(
+                            gateState = gateState,
+                            vaultMedia = vaultMedia,
+                            kinkChecklist = kinkChecklist,
+                            timedChallenges = timedChallenges,
+                            devotionRewards = devotionRewards,
+                            ritualEvents = ritualEvents,
+                            onQuickHide = onQuickHide,
+                            onSetSafeword = onSetSafeword,
+                            onOpenAftercare = onOpenAftercare,
+                            onCompleteDare = onCompleteDare,
+                            onSavePromptToFantasies = onAddSelfFocusEntry,
+                            onOpenMasterChat = onOpenMasterChat,
+                            onCompleteTimedChallenge = onCompleteTimedChallenge,
+                            onAddVaultMedia = onAddVaultMedia,
+                            onDeleteVaultMedia = onDeleteVaultMedia,
+                            onUpdateKinkStatus = onUpdateKinkStatus,
+                            onAddCustomKink = onAddCustomKink,
+                            onRedeemReward = onRedeemReward,
+                            onSetBratLevel = onSetBratLevel,
+                            onConsequenceDrawn = onConsequenceDrawn,
+                            onAddRitual = onAddRitual,
+                            onToggleRitual = onToggleRitual,
+                            onDeleteRitual = onDeleteRitual
                         )
                         MainTab.PROFILE -> ProfileTab(
                             gateState = gateState,
@@ -230,6 +294,11 @@ fun MainTabsScreen(
                         MainTab.SETTINGS -> SettingsTab(
                             gateState = gateState,
                             onUpdatePrivacySettings = onUpdatePrivacySettings,
+                            onUpdateDiscreetMode = onUpdateDiscreetMode,
+                            onTriggerQuickHide = onQuickHide,
+                            onUpdateAutoLockMinutes = onUpdateAutoLockMinutes,
+                            onSetPrivacyPin = onSetPrivacyPin,
+                            onLockWithPinNow = onLockWithPinNow,
                             onLockSanctuary = onLockSanctuary
                         )
                     }
@@ -243,6 +312,7 @@ fun MainTabsScreen(
 private fun TabIcon(tab: MainTab, selected: Boolean, unreadCount: Int) {
     val icon = when (tab) {
         MainTab.DASHBOARD -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+        MainTab.PLAY -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
         MainTab.PROFILE -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
         MainTab.NOTIFICATIONS -> if (selected) Icons.Filled.Notifications else Icons.Outlined.Notifications
         MainTab.SETTINGS -> if (selected) Icons.Filled.Settings else Icons.Outlined.Settings

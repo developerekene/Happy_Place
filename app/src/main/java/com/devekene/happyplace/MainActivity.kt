@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,15 +34,21 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.devekene.happyplace.data.local.SafewordLevel
+import com.devekene.happyplace.security.BiometricAuthHelper
+import com.devekene.happyplace.security.BiometricAvailability
 import com.devekene.happyplace.store.AppAction
 import com.devekene.happyplace.ui.navigation.AppScreen
 import com.devekene.happyplace.ui.navigation.HappyPlaceViewModel
+import com.devekene.happyplace.ui.screens.AftercareScreen
 import com.devekene.happyplace.ui.screens.AgreementScreen
+import com.devekene.happyplace.ui.screens.DecoyNotesOverlay
 import com.devekene.happyplace.ui.screens.EncryptedChatScreen
 import com.devekene.happyplace.ui.screens.ForgotPasswordScreen
 import com.devekene.happyplace.ui.screens.LoginScreen
 import com.devekene.happyplace.ui.screens.MainTabsScreen
 import com.devekene.happyplace.ui.screens.OnboardingScreen
+import com.devekene.happyplace.ui.screens.PinUnlockOverlay
 import com.devekene.happyplace.ui.screens.SignUpScreen
 import com.devekene.happyplace.ui.screens.SplashScreen
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
@@ -57,19 +65,42 @@ class MainActivity : FragmentActivity() {
         setContent {
             HappyPlaceTheme {
                 val context = LocalContext.current
+                val activity = this@MainActivity
                 val viewModel: HappyPlaceViewModel = viewModel(
                     factory = HappyPlaceViewModel.Factory(context)
                 )
                 val appState by viewModel.state.collectAsStateWithLifecycle()
                 val lifecycleOwner = LocalLifecycleOwner.current
                 var isAppBackgrounded by remember { mutableStateOf(false) }
+                var backgroundedAtMillis by remember { mutableLongStateOf(0L) }
 
-                DisposableEffect(lifecycleOwner) {
+                val biometricAvailability = remember { BiometricAuthHelper.checkAvailability(context) }
+                val biometricReady = biometricAvailability == BiometricAvailability.BIOMETRIC_READY ||
+                    biometricAvailability == BiometricAvailability.DEVICE_CREDENTIAL_READY
+
+                DisposableEffect(lifecycleOwner, appState.gateState.autoLockMinutes, appState.gateState.pinEnabled, appState.gateState.isLoggedIn) {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
                             Lifecycle.Event.ON_PAUSE,
-                            Lifecycle.Event.ON_STOP -> isAppBackgrounded = true
-                            Lifecycle.Event.ON_RESUME -> isAppBackgrounded = false
+                            Lifecycle.Event.ON_STOP -> {
+                                isAppBackgrounded = true
+                                backgroundedAtMillis = System.currentTimeMillis()
+                            }
+                            Lifecycle.Event.ON_RESUME -> {
+                                isAppBackgrounded = false
+                                val lockMins = appState.gateState.autoLockMinutes
+                                if (backgroundedAtMillis > 0L &&
+                                    lockMins > 0 &&
+                                    appState.gateState.pinEnabled &&
+                                    appState.gateState.isLoggedIn
+                                ) {
+                                    val elapsedMillis = System.currentTimeMillis() - backgroundedAtMillis
+                                    if (elapsedMillis >= lockMins * 60_000L) {
+                                        viewModel.dispatch(AppAction.LockWithPin)
+                                    }
+                                }
+                                backgroundedAtMillis = 0L
+                            }
                             else -> Unit
                         }
                     }
@@ -80,7 +111,37 @@ class MainActivity : FragmentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     HappyPlaceApp(viewModel = viewModel)
 
+                    // 4-Digit Privacy PIN / Biometric Auto-Lock Overlay
+                    if (appState.isPinLocked && appState.gateState.pinEnabled) {
+                        PinUnlockOverlay(
+                            pinError = appState.pinError,
+                            biometricAvailable = biometricReady,
+                            onSubmitPin = { pin -> viewModel.dispatch(AppAction.VerifyPrivacyPin(pin)) },
+                            onUseBiometric = {
+                                BiometricAuthHelper.authenticate(
+                                    activity = activity,
+                                    title = "Unlock Happy Place",
+                                    subtitle = "Verify your identity to continue",
+                                    description = "Use biometrics or enter your 4-digit Privacy PIN.",
+                                    allowDeviceCredentialFallback = true,
+                                    onSuccess = { viewModel.dispatch(AppAction.UnlockPinViaBiometric) },
+                                    onError = {}
+                                )
+                            }
+                        )
+                    }
+
+                    // Instant Quick-Hide Innocent Decoy Screen
+                    if (appState.isDecoyVisible) {
+                        DecoyNotesOverlay(
+                            coverTitle = appState.gateState.discreetCoverTitle,
+                            onExitDecoy = { viewModel.dispatch(AppAction.SetDecoyVisible(false)) }
+                        )
+                    }
+
+                    // Background Privacy Cover (respects Discreet Mode label)
                     if (appState.gateState.screenshotProtectionEnabled && isAppBackgrounded) {
+                        val discreet = appState.gateState.discreetModeEnabled
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -92,15 +153,15 @@ class MainActivity : FragmentActivity() {
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Lock,
-                                    contentDescription = "Happy Place privacy cover",
-                                    tint = BloodRedPrimary,
+                                    imageVector = if (discreet) Icons.Filled.NoteAlt else Icons.Filled.Lock,
+                                    contentDescription = "Privacy cover",
+                                    tint = if (discreet) androidx.compose.ui.graphics.Color(0xFF455A64) else BloodRedPrimary,
                                     modifier = Modifier.size(48.dp)
                                 )
                                 Text(
-                                    text = "Happy Place",
+                                    text = if (discreet) appState.gateState.discreetCoverTitle else "Happy Place",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = BloodRedPrimary
+                                    color = if (discreet) androidx.compose.ui.graphics.Color(0xFF455A64) else BloodRedPrimary
                                 )
                             }
                         }
@@ -213,9 +274,38 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                 chatThreads = state.chatThreads,
                 memories = state.memories,
                 notifications = state.notifications,
+                vaultMedia = state.vaultMedia,
+                kinkChecklist = state.kinkChecklist,
+                timedChallenges = state.timedChallenges,
+                devotionRewards = state.devotionRewards,
+                ritualEvents = state.ritualEvents,
                 statusBanner = state.statusBanner,
                 onClearStatusBanner = { viewModel.dispatch(AppAction.ClearStatusBanner) },
                 onOpenMasterChat = { viewModel.dispatch(AppAction.OpenMasterChat) },
+                onOpenAftercare = { viewModel.dispatch(AppAction.OpenAftercareMode) },
+                onQuickHide = { viewModel.dispatch(AppAction.SetDecoyVisible(true)) },
+                onSetCurrentMood = { mood -> viewModel.dispatch(AppAction.SetCurrentMood(mood)) },
+                onSetSafeword = { level -> viewModel.dispatch(AppAction.SetSafewordLevel(level)) },
+                onCompleteDare = { title, pts -> viewModel.dispatch(AppAction.CompleteDareWheel(title, pts)) },
+                onCompleteTimedChallenge = { challenge -> viewModel.dispatch(AppAction.CompleteTimedChallenge(challenge)) },
+                onAddVaultMedia = { title, caption, category, uri ->
+                    viewModel.dispatch(AppAction.AddVaultMedia(title, caption, category, uri))
+                },
+                onDeleteVaultMedia = { id -> viewModel.dispatch(AppAction.DeleteVaultMedia(id)) },
+                onUpdateKinkStatus = { id, status -> viewModel.dispatch(AppAction.UpdateKinkChecklistStatus(id, status)) },
+                onAddCustomKink = { name, cat, status -> viewModel.dispatch(AppAction.AddCustomKinkChecklistItem(name, cat, status)) },
+                onRedeemReward = { reward -> viewModel.dispatch(AppAction.RedeemDevotionReward(reward)) },
+                onSetBratLevel = { lvl -> viewModel.dispatch(AppAction.SetBratLevel(lvl)) },
+                onConsequenceDrawn = { title -> viewModel.dispatch(AppAction.RecordBratConsequenceDrawn(title)) },
+                onAddRitual = { title, day, time, cat -> viewModel.dispatch(AppAction.AddRitualEvent(title, day, time, cat)) },
+                onToggleRitual = { ritual -> viewModel.dispatch(AppAction.ToggleRitualEvent(ritual)) },
+                onDeleteRitual = { id -> viewModel.dispatch(AppAction.DeleteRitualEvent(id)) },
+                onUpdateDiscreetMode = { enabled, coverTitle ->
+                    viewModel.dispatch(AppAction.UpdateDiscreetMode(enabled, coverTitle))
+                },
+                onUpdateAutoLockMinutes = { mins -> viewModel.dispatch(AppAction.UpdateAutoLockMinutes(mins)) },
+                onSetPrivacyPin = { pin -> viewModel.dispatch(AppAction.SetPrivacyPin(pin)) },
+                onLockWithPinNow = { viewModel.dispatch(AppAction.LockWithPin) },
                 onCompleteKyc = { fullName, idType, photoUri ->
                     viewModel.dispatch(AppAction.CompleteKycVerification(fullName, idType, photoUri))
                 },
@@ -291,9 +381,15 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
             } else {
                 val messages by viewModel.observeThreadMessages(target.threadId)
                     .collectAsStateWithLifecycle(initialValue = emptyList())
+                val currentSafeword = runCatching {
+                    SafewordLevel.valueOf(state.gateState.safewordLevel)
+                }.getOrDefault(SafewordLevel.GREEN)
+
                 EncryptedChatScreen(
                     threadTitle = target.title,
                     isGroup = target.isGroup,
+                    currentMood = state.gateState.currentMood,
+                    safewordLevel = currentSafeword,
                     messages = messages,
                     onSendMessage = { text ->
                         viewModel.dispatch(
@@ -305,9 +401,47 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                             )
                         )
                     },
+                    onSendVoiceMessage = { audioPath, duration ->
+                        viewModel.dispatch(
+                            AppAction.SendVoiceMessage(
+                                threadId = target.threadId,
+                                threadTitle = target.title,
+                                audioPath = audioPath,
+                                durationSeconds = duration
+                            )
+                        )
+                    },
+                    onSendPhotoMessage = { photoUri, caption, isViewOnce, watermark ->
+                        viewModel.dispatch(
+                            AppAction.SendPhotoMessage(
+                                threadId = target.threadId,
+                                threadTitle = target.title,
+                                photoUri = photoUri,
+                                caption = caption,
+                                isViewOnce = isViewOnce,
+                                includeWatermark = watermark
+                            )
+                        )
+                    },
+                    onMarkMessageViewed = { msgId ->
+                        viewModel.dispatch(AppAction.MarkMessageViewed(msgId))
+                    },
+                    onSetSafeword = { level ->
+                        viewModel.dispatch(AppAction.SetSafewordLevel(level))
+                    },
+                    onQuickHide = {
+                        viewModel.dispatch(AppAction.SetDecoyVisible(true))
+                    },
                     onBack = { viewModel.dispatch(AppAction.CloseEncryptedChat) }
                 )
             }
+        }
+
+        AppScreen.AFTERCARE -> {
+            AftercareScreen(
+                onSignalMaster = { viewModel.dispatch(AppAction.SignalNeedAftercare) },
+                onBack = { viewModel.dispatch(AppAction.CloseAftercareMode) }
+            )
         }
     }
 }

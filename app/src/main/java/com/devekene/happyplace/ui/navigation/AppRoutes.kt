@@ -8,11 +8,13 @@ enum class AppScreen {
     SIGN_UP,
     FORGOT_PASSWORD,
     MAIN_TABS,
-    ENCRYPTED_CHAT_THREAD
+    ENCRYPTED_CHAT_THREAD,
+    AFTERCARE
 }
 
 enum class MainTab(val route: String, val label: String) {
     DASHBOARD("dashboard", "Home"),
+    PLAY("play", "Play"),
     PROFILE("profile", "Profile"),
     NOTIFICATIONS("notifications", "Alerts"),
     SETTINGS("settings", "Settings")

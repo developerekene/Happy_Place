@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,18 +18,28 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pin
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.devekene.happyplace.data.local.AppGateState
@@ -54,6 +68,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsTab(
     gateState: AppGateState,
@@ -63,10 +78,17 @@ fun SettingsTab(
         hideDistance: Boolean?,
         locationConsent: Boolean?
     ) -> Unit,
+    onUpdateDiscreetMode: (enabled: Boolean, coverTitle: String?) -> Unit,
+    onTriggerQuickHide: () -> Unit,
+    onUpdateAutoLockMinutes: (Int) -> Unit,
+    onSetPrivacyPin: (String?) -> Unit,
+    onLockWithPinNow: () -> Unit,
     onLockSanctuary: () -> Unit
 ) {
     val context = LocalContext.current
     val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+
+    var showPinDialog by remember { mutableStateOf(false) }
 
     var locationPermissionGranted by remember {
         mutableStateOf(
@@ -109,7 +131,147 @@ fun SettingsTab(
                     fontWeight = FontWeight.Bold
                 )
 
-                // Privacy & Discretion Card
+                // 1. Discreet Cover & Quick-Hide Decoy Screen Card
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = BloodRedPrimary)
+                            Text(
+                                text = "Discreet Cover & Quick-Hide",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BloodRedPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        SettingToggleRow(
+                            title = "Discreet Privacy Cover",
+                            subtitle = "Show an innocent '${gateState.discreetCoverTitle}' cover when switching apps",
+                            checked = gateState.discreetModeEnabled,
+                            onCheckedChange = { onUpdateDiscreetMode(it, gateState.discreetCoverTitle) },
+                            tag = "settings_discreet_mode_switch"
+                        )
+
+                        Text(
+                            text = "Choose decoy screen title:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InkMuted
+                        )
+                        val coverOptions = listOf("Daily Notes", "Wellness Log", "Grocery List")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            coverOptions.forEach { title ->
+                                FilterChip(
+                                    selected = gateState.discreetCoverTitle == title,
+                                    onClick = { onUpdateDiscreetMode(true, title) },
+                                    label = { Text(title) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = BloodRedPrimary,
+                                        selectedLabelColor = PureWhite
+                                    )
+                                )
+                            }
+                        }
+
+                        SanctuaryOutlinedButton(
+                            text = "Test Quick-Hide Decoy Screen",
+                            icon = Icons.Filled.VisibilityOff,
+                            testTag = "settings_test_decoy_button",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onTriggerQuickHide
+                        )
+                    }
+                }
+
+                // 2. Auto-Lock Timer & 4-Digit Privacy PIN Fallback Card
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.Timer, contentDescription = null, tint = BloodRedPrimary)
+                            Text(
+                                text = "Auto-Lock & Privacy PIN",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BloodRedPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Text(
+                            text = "Lock automatically after leaving the app:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkMuted
+                        )
+
+                        val timerOptions = listOf(0 to "Off", 1 to "1 min", 3 to "3 min", 5 to "5 min")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            timerOptions.forEach { (mins, label) ->
+                                FilterChip(
+                                    selected = gateState.autoLockMinutes == mins,
+                                    onClick = { onUpdateAutoLockMinutes(mins) },
+                                    label = { Text(label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = BloodRedPrimary,
+                                        selectedLabelColor = PureWhite
+                                    ),
+                                    modifier = Modifier.testTag("autolock_chip_$mins")
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = if (gateState.pinEnabled) {
+                                "4-digit Privacy PIN is active as a quick backup to biometrics."
+                            } else {
+                                "Set a 4-digit Privacy PIN to lock your sanctuary when you step away."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (gateState.pinEnabled) VerifiedEmerald else InkMuted
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SanctuaryOutlinedButton(
+                                text = if (gateState.pinEnabled) "Change PIN" else "Set 4-Digit PIN",
+                                icon = Icons.Filled.Pin,
+                                testTag = "settings_set_pin_button",
+                                modifier = Modifier.weight(1f),
+                                onClick = { showPinDialog = true }
+                            )
+                            if (gateState.pinEnabled) {
+                                SanctuaryOutlinedButton(
+                                    text = "Lock Now",
+                                    icon = Icons.Filled.Lock,
+                                    testTag = "settings_pin_lock_now_button",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onLockWithPinNow
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. Privacy & Discretion Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
@@ -152,7 +314,7 @@ fun SettingsTab(
                     }
                 }
 
-                // Location Permission Card
+                // 4. Location Permission Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
@@ -201,7 +363,7 @@ fun SettingsTab(
                     }
                 }
 
-                // Signed Agreement Summary Card
+                // 5. Signed Agreement Summary Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
@@ -245,7 +407,7 @@ fun SettingsTab(
                     }
                 }
 
-                // Account Sign Out Card
+                // 6. Account Sign Out Card
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
@@ -278,6 +440,82 @@ fun SettingsTab(
                 }
             }
         }
+    }
+
+    if (showPinDialog) {
+        var newPin by remember { mutableStateOf("") }
+        var confirmPin by remember { mutableStateOf("") }
+        var pinValidationError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            containerColor = PureWhite,
+            title = {
+                Text(
+                    text = if (gateState.pinEnabled) "Update Privacy PIN" else "Set 4-Digit Privacy PIN",
+                    color = BloodRedPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) newPin = it },
+                        label = { Text("Enter 4-digit PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPin,
+                        onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) confirmPin = it },
+                        label = { Text("Confirm 4-digit PIN") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (pinValidationError != null) {
+                        Text(pinValidationError!!, style = MaterialTheme.typography.bodySmall, color = BloodRedPrimary)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when {
+                            newPin.length != 4 -> pinValidationError = "PIN must be 4 digits."
+                            newPin != confirmPin -> pinValidationError = "PIN entries do not match."
+                            else -> {
+                                onSetPrivacyPin(newPin)
+                                showPinDialog = false
+                            }
+                        }
+                    }
+                ) {
+                    Text("Save PIN", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (gateState.pinEnabled) {
+                        TextButton(
+                            onClick = {
+                                onSetPrivacyPin(null)
+                                showPinDialog = false
+                            }
+                        ) {
+                            Text("Remove PIN", color = InkMuted)
+                        }
+                    }
+                    TextButton(onClick = { showPinDialog = false }) {
+                        Text("Cancel", color = InkMuted)
+                    }
+                }
+            }
+        )
     }
 }
 

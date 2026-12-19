@@ -85,6 +85,12 @@ import com.devekene.happyplace.data.local.SelfFocusCategory
 import com.devekene.happyplace.data.local.SelfFocusEntryEntity
 import com.devekene.happyplace.data.local.UserProfileEntity
 import com.devekene.happyplace.store.MasterChatReadiness
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.VisibilityOff
+import com.devekene.happyplace.data.local.AppGateState
+import com.devekene.happyplace.data.local.PlayCatalog
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
 import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
 import com.devekene.happyplace.ui.theme.BloodRedContainer
@@ -107,6 +113,7 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardTab(
+    gateState: AppGateState,
     userProfile: UserProfileEntity?,
     masterReadiness: MasterChatReadiness,
     selfFocusEntries: List<SelfFocusEntryEntity>,
@@ -116,6 +123,10 @@ fun DashboardTab(
     memories: List<MemoryTagEntity>,
     onOpenMasterChat: () -> Unit,
     onNavigateToProfile: () -> Unit,
+    onNavigateToPlay: () -> Unit,
+    onOpenAftercare: () -> Unit,
+    onQuickHide: () -> Unit,
+    onSetCurrentMood: (String) -> Unit,
     onAddSelfFocusEntry: (
         category: SelfFocusCategory,
         title: String,
@@ -155,25 +166,137 @@ fun DashboardTab(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Clean Submissive Sanctuary Header
+        // 1. Clean Submissive Sanctuary Header + Devotion Points + Quick-Hide
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Welcome, ${userProfile?.displayName?.ifBlank { "Submissive" } ?: "Submissive"}",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = InkCharcoal,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Your private space for submission, personal desires, and Master.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkMuted
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Welcome, ${userProfile?.displayName?.ifBlank { "Submissive" } ?: "Submissive"}",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = InkCharcoal,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Your private space for submission, personal desires, and Master.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkMuted
+                        )
+                    }
+                    IconButton(
+                        onClick = onQuickHide,
+                        modifier = Modifier.testTag("home_quick_hide_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.VisibilityOff,
+                            contentDescription = "Quick hide screen",
+                            tint = BloodRedPrimary
+                        )
+                    }
+                }
+
+                // Headspace & Mood Check-In Card
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
+                    border = BorderStroke(1.dp, HairlineOutline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("headspace_mood_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Current Headspace: ${gateState.currentMood}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = InkCharcoal,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = BloodRedContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Stars,
+                                        contentDescription = null,
+                                        tint = BloodRedPrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "${gateState.devotionPoints} pts",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = BloodRedPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(PlayCatalog.moodOptions) { mood ->
+                                FilterChip(
+                                    selected = gateState.currentMood == mood,
+                                    onClick = {
+                                        onSetCurrentMood(mood)
+                                        if (mood == "Need Aftercare") {
+                                            onOpenAftercare()
+                                        }
+                                    },
+                                    label = { Text(mood) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = BloodRedPrimary,
+                                        selectedLabelColor = PureWhite
+                                    ),
+                                    modifier = Modifier.testTag("mood_chip_${mood.lowercase().replace(" ", "_")}")
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SanctuaryOutlinedButton(
+                                text = "Play Studio",
+                                icon = Icons.Filled.Casino,
+                                testTag = "home_open_play_button",
+                                modifier = Modifier.weight(1f),
+                                onClick = onNavigateToPlay
+                            )
+                            SanctuaryOutlinedButton(
+                                text = "Aftercare",
+                                icon = Icons.Filled.SelfImprovement,
+                                testTag = "home_open_aftercare_button",
+                                modifier = Modifier.weight(1f),
+                                onClick = onOpenAftercare
+                            )
+                        }
+                    }
+                }
             }
         }
 

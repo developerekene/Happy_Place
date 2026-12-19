@@ -92,6 +92,9 @@ interface EncryptedMessageDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: EncryptedMessageEntity)
+
+    @Query("UPDATE encrypted_messages SET isViewed = 1 WHERE id = :id")
+    suspend fun markMessageViewed(id: Long)
 }
 
 @Dao
@@ -125,4 +128,91 @@ interface AppNotificationDao {
 
     @Query("UPDATE app_notifications SET isRead = 1")
     suspend fun markAllRead()
+}
+
+@Dao
+interface VaultMediaDao {
+    @Query("SELECT * FROM vault_media ORDER BY createdAt DESC")
+    fun observeVaultMedia(): Flow<List<VaultMediaEntity>>
+
+    @Query("SELECT COUNT(*) FROM vault_media")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<VaultMediaEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: VaultMediaEntity)
+
+    @Query("DELETE FROM vault_media WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface KinkChecklistDao {
+    @Query("SELECT * FROM kink_checklist ORDER BY category ASC, name ASC")
+    fun observeChecklist(): Flow<List<KinkChecklistEntity>>
+
+    @Query("SELECT COUNT(*) FROM kink_checklist")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<KinkChecklistEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: KinkChecklistEntity)
+
+    @Query("UPDATE kink_checklist SET status = :status WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String)
+}
+
+@Dao
+interface TimedChallengeDao {
+    @Query("SELECT * FROM timed_challenges ORDER BY isCompleted ASC, durationSeconds ASC")
+    fun observeChallenges(): Flow<List<TimedChallengeEntity>>
+
+    @Query("SELECT COUNT(*) FROM timed_challenges")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<TimedChallengeEntity>)
+
+    @Query("UPDATE timed_challenges SET isCompleted = :completed, completedAt = :completedAt WHERE id = :id")
+    suspend fun markCompleted(id: String, completed: Boolean, completedAt: Long)
+}
+
+@Dao
+interface DevotionRewardDao {
+    @Query("SELECT * FROM devotion_rewards ORDER BY pointsCost ASC")
+    fun observeRewards(): Flow<List<DevotionRewardEntity>>
+
+    @Query("SELECT COUNT(*) FROM devotion_rewards")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<DevotionRewardEntity>)
+
+    @Query("UPDATE devotion_rewards SET isUnlocked = 1, redeemedAt = :redeemedAt WHERE id = :id")
+    suspend fun unlockReward(id: String, redeemedAt: Long)
+}
+
+@Dao
+interface RitualEventDao {
+    @Query("SELECT * FROM ritual_events ORDER BY isCompleted ASC, createdAt DESC")
+    fun observeRituals(): Flow<List<RitualEventEntity>>
+
+    @Query("SELECT COUNT(*) FROM ritual_events")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<RitualEventEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: RitualEventEntity)
+
+    @Query("UPDATE ritual_events SET isCompleted = :completed WHERE id = :id")
+    suspend fun setCompleted(id: Long, completed: Boolean)
+
+    @Query("DELETE FROM ritual_events WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

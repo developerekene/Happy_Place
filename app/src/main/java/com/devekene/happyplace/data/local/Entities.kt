@@ -17,6 +17,24 @@ enum class SelfFocusCategory(val label: String) {
     DEVELOPMENT("Growth")
 }
 
+enum class KinkConsentStatus(val label: String) {
+    YES("Yes"),
+    MAYBE("Maybe"),
+    HARD_LIMIT("Hard Limit")
+}
+
+enum class ChatMediaType {
+    TEXT,
+    VOICE,
+    PHOTO
+}
+
+enum class SafewordLevel(val label: String, val summary: String) {
+    GREEN("Green", "Feeling great, safe, and ready to play"),
+    YELLOW("Yellow", "Slow down, check in, or ease intensity"),
+    RED("Red", "Stop everything immediately & begin aftercare")
+}
+
 @Entity(tableName = "user_profile")
 data class UserProfileEntity(
     @PrimaryKey val uid: String = "local_member",
@@ -41,7 +59,7 @@ data class SelfFocusEntryEntity(
     val category: String, // SelfFocusCategory.name
     val title: String,
     val reflectionNote: String,
-    val focusLevel: String = "Exploring", // Curious, Exploring, Deepening, Committed
+    val focusLevel: String = "Exploring",
     val isCompleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -49,7 +67,7 @@ data class SelfFocusEntryEntity(
 @Entity(tableName = "anonymous_sub_progress")
 data class AnonymousSubProgressEntity(
     @PrimaryKey val id: String,
-    val anonymousCode: String, // e.g., "Submissive #04" — never real name or profile
+    val anonymousCode: String,
     val milestoneTitle: String,
     val focusArea: String,
     val streakDays: Int,
@@ -77,7 +95,13 @@ data class EncryptedMessageEntity(
     val cipherTextBase64: String,
     val ivBase64: String,
     val timestamp: Long = System.currentTimeMillis(),
-    val isGroupMessage: Boolean = false
+    val isGroupMessage: Boolean = false,
+    val mediaType: String = ChatMediaType.TEXT.name,
+    val mediaUri: String? = null,
+    val isViewOnce: Boolean = false,
+    val isViewed: Boolean = false,
+    val watermarkText: String? = null,
+    val audioDurationSec: Int = 0
 )
 
 @Entity(tableName = "memory_tags")
@@ -102,4 +126,56 @@ data class AppNotificationEntity(
     val category: String,
     val isRead: Boolean = false,
     val timestamp: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "vault_media")
+data class VaultMediaEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val caption: String,
+    val category: String,
+    val imageUri: String? = null,
+    val bundledResName: String? = null,
+    val isBlurredByDefault: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "kink_checklist")
+data class KinkChecklistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val category: String,
+    val status: String = KinkConsentStatus.MAYBE.name
+)
+
+@Entity(tableName = "timed_challenges")
+data class TimedChallengeEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val instructions: String,
+    val durationSeconds: Int,
+    val pointsReward: Int,
+    val isCompleted: Boolean = false,
+    val completedAt: Long = 0L
+)
+
+@Entity(tableName = "devotion_rewards")
+data class DevotionRewardEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val description: String,
+    val pointsCost: Int,
+    val isUnlocked: Boolean = false,
+    val redeemedAt: Long = 0L
+)
+
+@Entity(tableName = "ritual_events")
+data class RitualEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val dayLabel: String,
+    val timeLabel: String,
+    val category: String,
+    val isCompleted: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
 )

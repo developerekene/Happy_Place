@@ -14,7 +14,13 @@ data class DecryptedMessage(
     val plainText: String,
     val cipherPreview: String,
     val timestamp: Long,
-    val isGroupMessage: Boolean
+    val isGroupMessage: Boolean,
+    val mediaType: ChatMediaType = ChatMediaType.TEXT,
+    val mediaUri: String? = null,
+    val isViewOnce: Boolean = false,
+    val isViewed: Boolean = false,
+    val watermarkText: String? = null,
+    val audioDurationSec: Int = 0
 )
 
 data class ChatThreadSummary(
@@ -38,6 +44,11 @@ class HappyPlaceRepository(
     val masterDirectives: Flow<List<MasterDirectiveEntity>> = db.masterDirectiveDao().observeDirectives()
     val memories: Flow<List<MemoryTagEntity>> = db.memoryTagDao().observeMemories()
     val notifications: Flow<List<AppNotificationEntity>> = db.notificationDao().observeNotifications()
+    val vaultMedia: Flow<List<VaultMediaEntity>> = db.vaultMediaDao().observeVaultMedia()
+    val kinkChecklist: Flow<List<KinkChecklistEntity>> = db.kinkChecklistDao().observeChecklist()
+    val timedChallenges: Flow<List<TimedChallengeEntity>> = db.timedChallengeDao().observeChallenges()
+    val devotionRewards: Flow<List<DevotionRewardEntity>> = db.devotionRewardDao().observeRewards()
+    val ritualEvents: Flow<List<RitualEventEntity>> = db.ritualEventDao().observeRituals()
 
     val chatThreads: Flow<List<ChatThreadSummary>> = db.encryptedMessageDao()
         .observeAllMessages()
@@ -48,7 +59,11 @@ class HappyPlaceRepository(
                     threadId = threadId,
                     title = latest.threadTitle,
                     lastSender = latest.senderHandle,
-                    lastPreview = crypto.decrypt(latest.cipherTextBase64, latest.ivBase64),
+                    lastPreview = when (latest.mediaType) {
+                        ChatMediaType.VOICE.name -> "Voice whisper (${latest.audioDurationSec}s)"
+                        ChatMediaType.PHOTO.name -> if (latest.isViewOnce) "View-once photo" else "Private photo"
+                        else -> crypto.decrypt(latest.cipherTextBase64, latest.ivBase64)
+                    },
                     lastTimestamp = latest.timestamp,
                     isGroup = latest.isGroupMessage
                 )
@@ -58,6 +73,8 @@ class HappyPlaceRepository(
     fun observeThreadMessages(threadId: String): Flow<List<DecryptedMessage>> {
         return db.encryptedMessageDao().observeThread(threadId).map { list ->
             list.map { entity ->
+                val resolvedType = runCatching { ChatMediaType.valueOf(entity.mediaType) }
+                    .getOrDefault(ChatMediaType.TEXT)
                 DecryptedMessage(
                     id = entity.id,
                     threadId = entity.threadId,
@@ -67,7 +84,13 @@ class HappyPlaceRepository(
                     plainText = crypto.decrypt(entity.cipherTextBase64, entity.ivBase64),
                     cipherPreview = entity.cipherTextBase64.take(28) + "…",
                     timestamp = entity.timestamp,
-                    isGroupMessage = entity.isGroupMessage
+                    isGroupMessage = entity.isGroupMessage,
+                    mediaType = resolvedType,
+                    mediaUri = entity.mediaUri,
+                    isViewOnce = entity.isViewOnce,
+                    isViewed = entity.isViewed,
+                    watermarkText = entity.watermarkText,
+                    audioDurationSec = entity.audioDurationSec
                 )
             }
         }
@@ -105,7 +128,6 @@ class HappyPlaceRepository(
             )
         }
 
-        // Strictly anonymized peer progress — ZERO profiles, handles, photos, or personal info
         if (db.anonymousSubProgressDao().count() == 0) {
             db.anonymousSubProgressDao().insertAll(
                 listOf(
@@ -152,7 +174,7 @@ class HappyPlaceRepository(
         if (db.encryptedMessageDao().count() == 0) {
             val now = System.currentTimeMillis()
             val welcomeMsg = crypto.encrypt(
-                "Welcome to Happy Place. You have completed your preparation and this private chat directly with Master is now open. Share your thoughts, check-ins, and desires whenever you are ready."
+                "Welcome to Happy Place. You have completed your preparation and this private chat directly with Master is now open. Share your thoughts, check-ins, voice whispers, and desires whenever you are ready."
             )
             db.encryptedMessageDao().insertMessage(
                 EncryptedMessageEntity(
@@ -164,6 +186,162 @@ class HappyPlaceRepository(
                     ivBase64 = welcomeMsg.ivBase64,
                     timestamp = now - 1800_000L,
                     isGroupMessage = false
+                )
+            )
+        }
+
+        if (db.vaultMediaDao().count() == 0) {
+            val now = System.currentTimeMillis()
+            db.vaultMediaDao().insertAll(
+                listOf(
+                    VaultMediaEntity(
+                        title = "Crimson Silk Surrender",
+                        caption = "Soft crimson satin draped across crisp sheets—tap to unveil.",
+                        category = "Boudoir Inspiration",
+                        bundledResName = "img_sensual_silk",
+                        isBlurredByDefault = true,
+                        createdAt = now - 4000L
+                    ),
+                    VaultMediaEntity(
+                        title = "Velvet Blindfold & Lace",
+                        caption = "Heighten every touch when sight fades away.",
+                        category = "Sensory Mood",
+                        bundledResName = "img_sensual_blindfold",
+                        isBlurredByDefault = true,
+                        createdAt = now - 3000L
+                    ),
+                    VaultMediaEntity(
+                        title = "Satin Collar by Candlelight",
+                        caption = "An intimate evening symbol of trust and devotion.",
+                        category = "Devotion",
+                        bundledResName = "img_sensual_boudoir",
+                        isBlurredByDefault = true,
+                        createdAt = now - 2000L
+                    ),
+                    VaultMediaEntity(
+                        title = "Candlelit Anticipation",
+                        caption = "Warm wax, velvet petals, and slow unhurried tension.",
+                        category = "Scene Mood",
+                        bundledResName = "img_sensual_candlelight",
+                        isBlurredByDefault = true,
+                        createdAt = now - 1000L
+                    )
+                )
+            )
+        }
+
+        if (db.kinkChecklistDao().count() == 0) {
+            db.kinkChecklistDao().insertAll(
+                listOf(
+                    KinkChecklistEntity(name = "Praise & Degradation", category = "Mind & Emotion", status = KinkConsentStatus.YES.name),
+                    KinkChecklistEntity(name = "Sensory Deprivation", category = "Sensory", status = KinkConsentStatus.YES.name),
+                    KinkChecklistEntity(name = "Silk & Soft Bondage", category = "Bondage", status = KinkConsentStatus.YES.name),
+                    KinkChecklistEntity(name = "Obedience Rituals", category = "Protocol", status = KinkConsentStatus.YES.name),
+                    KinkChecklistEntity(name = "Tease & Denial", category = "Anticipation", status = KinkConsentStatus.MAYBE.name),
+                    KinkChecklistEntity(name = "Dirty Talk & Whispers", category = "Intimacy", status = KinkConsentStatus.YES.name),
+                    KinkChecklistEntity(name = "Collaring & Ownership", category = "Protocol", status = KinkConsentStatus.YES.name),
+                    KinkChecklistEntity(name = "Intimate Roleplay", category = "Fantasy", status = KinkConsentStatus.MAYBE.name),
+                    KinkChecklistEntity(name = "Light Spanking & Impact", category = "Sensory", status = KinkConsentStatus.MAYBE.name),
+                    KinkChecklistEntity(name = "Temperature Play (Ice/Wax)", category = "Sensory", status = KinkConsentStatus.MAYBE.name),
+                    KinkChecklistEntity(name = "Public Subtle Teasing", category = "Anticipation", status = KinkConsentStatus.HARD_LIMIT.name),
+                    KinkChecklistEntity(name = "Breath Play", category = "Safety", status = KinkConsentStatus.HARD_LIMIT.name)
+                )
+            )
+        }
+
+        if (db.timedChallengeDao().count() == 0) {
+            db.timedChallengeDao().insertAll(
+                listOf(
+                    TimedChallengeEntity(
+                        id = "tc_breath",
+                        title = "2-Minute Kneeling Stillness",
+                        instructions = "Kneel comfortably, rest your palms open on your thighs, and stay completely still until the chime.",
+                        durationSeconds = 120,
+                        pointsReward = 20
+                    ),
+                    TimedChallengeEntity(
+                        id = "tc_hands_off",
+                        title = "3-Minute Hands-Off Tease",
+                        instructions = "Keep your hands behind your back while imagining Master's voice guiding your next move.",
+                        durationSeconds = 180,
+                        pointsReward = 25
+                    ),
+                    TimedChallengeEntity(
+                        id = "tc_sensory",
+                        title = "5-Minute Blindfold Focus",
+                        instructions = "Close your eyes or wear a soft blindfold and notice every breath, heartbeat, and sensation.",
+                        durationSeconds = 300,
+                        pointsReward = 35
+                    ),
+                    TimedChallengeEntity(
+                        id = "tc_fantasy_write",
+                        title = "4-Minute Naughty Confession",
+                        instructions = "Before time runs out, write your boldest fantasy without holding back or overthinking.",
+                        durationSeconds = 240,
+                        pointsReward = 30
+                    )
+                )
+            )
+        }
+
+        if (db.devotionRewardDao().count() == 0) {
+            db.devotionRewardDao().insertAll(
+                listOf(
+                    DevotionRewardEntity(
+                        id = "rew_praise",
+                        title = "Personal Praise Note from Master",
+                        description = "Redeem for a sweet, lingering praise message celebrating your obedience.",
+                        pointsCost = 30
+                    ),
+                    DevotionRewardEntity(
+                        id = "rew_outfit",
+                        title = "Pick Tonight's Scene Theme",
+                        description = "Choose the mood—candlelit silk, playful brat-taming, or slow sensory tease.",
+                        pointsCost = 50
+                    ),
+                    DevotionRewardEntity(
+                        id = "rew_voice",
+                        title = "Private Evening Voice Whisper",
+                        description = "Unlock a dedicated late-night voice whisper check-in with Master.",
+                        pointsCost = 75
+                    ),
+                    DevotionRewardEntity(
+                        id = "rew_fantasy",
+                        title = "Master's Custom Fantasy Scene",
+                        description = "Request a tailored roleplay or guided pleasure scene built around your #1 fantasy.",
+                        pointsCost = 100
+                    ),
+                    DevotionRewardEntity(
+                        id = "rew_aftercare",
+                        title = "VIP Spoil & Aftercare Night",
+                        description = "A slow, tender evening focused purely on praise, pampering, and soft devotion.",
+                        pointsCost = 120
+                    )
+                )
+            )
+        }
+
+        if (db.ritualEventDao().count() == 0) {
+            db.ritualEventDao().insertAll(
+                listOf(
+                    RitualEventEntity(
+                        title = "Evening Kneeling & Mood Check-In",
+                        dayLabel = "Tonight",
+                        timeLabel = "9:30 PM",
+                        category = "Daily Ritual"
+                    ),
+                    RitualEventEntity(
+                        title = "Crimson Lace & Silk Outfit Night",
+                        dayLabel = "Friday",
+                        timeLabel = "10:00 PM",
+                        category = "Scene Night"
+                    ),
+                    RitualEventEntity(
+                        title = "Kink & Limit Review with Master",
+                        dayLabel = "Sunday",
+                        timeLabel = "8:00 PM",
+                        category = "Check-In"
+                    )
                 )
             )
         }
@@ -186,10 +364,6 @@ class HappyPlaceRepository(
             )
         )
         return digest
-    }
-
-    suspend fun saveAgreementPdfPath(pdfPath: String) {
-        prefs.saveAgreementPdfPath(pdfPath)
     }
 
     suspend fun completeOnboarding() {
@@ -294,7 +468,6 @@ class HappyPlaceRepository(
         val state = prefs.gateState.first()
         val now = System.currentTimeMillis()
 
-        // If returning Google user with same email, log right back in preserving profile
         if (existingProfile != null && state.registeredEmail == normalizedEmail) {
             prefs.setLoggedIn(true)
             return Result.success(existingProfile)
@@ -346,17 +519,14 @@ class HappyPlaceRepository(
         if (identifier.isBlank() || password.isBlank()) {
             return Result.failure(IllegalArgumentException("Enter both your email or handle and password."))
         }
-
         if (!state.accountCreated || state.registeredEmail.isBlank()) {
             return Result.failure(IllegalStateException("No account found yet. Tap Sign Up to create yours."))
         }
-
         val normalizedHandle = if (identifier.startsWith("@")) identifier else "@$identifier"
         val matchesUser = identifier == state.registeredEmail || normalizedHandle == state.registeredHandle
         if (!matchesUser) {
             return Result.failure(IllegalArgumentException("We couldn't find an account for '$emailOrHandle'."))
         }
-
         val candidateHash = crypto.sha256Hex("${state.registeredEmail}:$password")
         if (candidateHash != state.registeredPasswordHash) {
             return Result.failure(IllegalArgumentException("Incorrect password. Tap Forgot Password to reset it."))
@@ -486,9 +656,10 @@ class HappyPlaceRepository(
                 createdAt = now
             )
         )
+        prefs.adjustDevotionPoints(5)
         db.notificationDao().insertNotification(
             AppNotificationEntity(
-                title = "Added to ${category.label}",
+                title = "Added to ${category.label} (+5 pts)",
                 body = "Saved '${title.trim()}' to your submission space.",
                 category = "COMMUNITY",
                 timestamp = now
@@ -501,6 +672,7 @@ class HappyPlaceRepository(
         requireVerifiedAccess().getOrElse { return Result.failure(it) }
         val next = !entry.isCompleted
         db.selfFocusDao().setCompleted(entry.id, next)
+        if (next) prefs.adjustDevotionPoints(10)
         return Result.success(Unit)
     }
 
@@ -513,9 +685,10 @@ class HappyPlaceRepository(
         val next = !directive.isCompleted
         db.masterDirectiveDao().setCompleted(directive.id, next)
         if (next) {
+            prefs.adjustDevotionPoints(15)
             db.notificationDao().insertNotification(
                 AppNotificationEntity(
-                    title = "Guidance Task Completed",
+                    title = "Guidance Task Completed (+15 pts)",
                     body = "You completed '${directive.title}'.",
                     category = "COMMUNITY"
                 )
@@ -547,7 +720,8 @@ class HappyPlaceRepository(
                 cipherTextBase64 = encrypted.cipherTextBase64,
                 ivBase64 = encrypted.ivBase64,
                 timestamp = now,
-                isGroupMessage = isGroupMessage
+                isGroupMessage = isGroupMessage,
+                mediaType = ChatMediaType.TEXT.name
             )
         )
 
@@ -571,6 +745,330 @@ class HappyPlaceRepository(
             }
         }
         return Result.success(Unit)
+    }
+
+    suspend fun sendVoiceMessage(
+        threadId: String,
+        threadTitle: String,
+        audioPath: String,
+        durationSeconds: Int
+    ): Result<Unit> {
+        requireMasterChatReady().getOrElse { return Result.failure(it) }
+        val profile = db.userProfileDao().observeProfile().first()
+        val handle = profile?.handle ?: "@submissive"
+        val label = "Private voice whisper (${durationSeconds.coerceAtLeast(1)}s)"
+        val encrypted = crypto.encrypt(label)
+        val now = System.currentTimeMillis()
+
+        db.encryptedMessageDao().insertMessage(
+            EncryptedMessageEntity(
+                threadId = threadId,
+                threadTitle = threadTitle,
+                senderHandle = handle,
+                isFromMe = true,
+                cipherTextBase64 = encrypted.cipherTextBase64,
+                ivBase64 = encrypted.ivBase64,
+                timestamp = now,
+                isGroupMessage = false,
+                mediaType = ChatMediaType.VOICE.name,
+                mediaUri = audioPath,
+                audioDurationSec = durationSeconds.coerceAtLeast(1)
+            )
+        )
+        prefs.adjustDevotionPoints(10)
+        return Result.success(Unit)
+    }
+
+    suspend fun sendPhotoMessage(
+        threadId: String,
+        threadTitle: String,
+        photoUri: String,
+        caption: String,
+        isViewOnce: Boolean,
+        includeWatermark: Boolean
+    ): Result<Unit> {
+        requireMasterChatReady().getOrElse { return Result.failure(it) }
+        val profile = db.userProfileDao().observeProfile().first()
+        val handle = profile?.handle ?: "@submissive"
+        val messageText = caption.trim().ifBlank {
+            if (isViewOnce) "Tap to reveal disappearing naughty photo" else "Private sensual photo"
+        }
+        val encrypted = crypto.encrypt(messageText)
+        val now = System.currentTimeMillis()
+
+        db.encryptedMessageDao().insertMessage(
+            EncryptedMessageEntity(
+                threadId = threadId,
+                threadTitle = threadTitle,
+                senderHandle = handle,
+                isFromMe = true,
+                cipherTextBase64 = encrypted.cipherTextBase64,
+                ivBase64 = encrypted.ivBase64,
+                timestamp = now,
+                isGroupMessage = false,
+                mediaType = ChatMediaType.PHOTO.name,
+                mediaUri = photoUri,
+                isViewOnce = isViewOnce,
+                isViewed = false,
+                watermarkText = if (includeWatermark) "Private • $handle" else null
+            )
+        )
+        prefs.adjustDevotionPoints(10)
+        return Result.success(Unit)
+    }
+
+    suspend fun markMessageViewed(messageId: Long) {
+        db.encryptedMessageDao().markMessageViewed(messageId)
+    }
+
+    // --- 15 New Features Repository Methods ---
+
+    suspend fun addVaultMedia(
+        title: String,
+        caption: String,
+        category: String,
+        imageUri: String
+    ): Result<Unit> {
+        requireVerifiedAccess().getOrElse { return Result.failure(it) }
+        db.vaultMediaDao().insert(
+            VaultMediaEntity(
+                title = title.trim().ifBlank { "Private Sensual Photo" },
+                caption = caption.trim().ifBlank { "Blurred by default • Tap to unveil" },
+                category = category.ifBlank { "My Private Photos" },
+                imageUri = imageUri,
+                isBlurredByDefault = true
+            )
+        )
+        prefs.adjustDevotionPoints(10)
+        return Result.success(Unit)
+    }
+
+    suspend fun deleteVaultMedia(id: Long) {
+        db.vaultMediaDao().deleteById(id)
+    }
+
+    suspend fun updateKinkChecklistStatus(id: Long, status: KinkConsentStatus) {
+        db.kinkChecklistDao().updateStatus(id, status.name)
+    }
+
+    suspend fun addCustomKinkChecklistItem(
+        name: String,
+        category: String,
+        status: KinkConsentStatus
+    ): Result<Unit> {
+        if (name.isBlank()) return Result.failure(IllegalArgumentException("Please enter a kink or scene name."))
+        db.kinkChecklistDao().insert(
+            KinkChecklistEntity(
+                name = name.trim(),
+                category = category.trim().ifBlank { "Custom" },
+                status = status.name
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    suspend fun completeDareWheel(dareTitle: String, pointsReward: Int): Int {
+        val total = prefs.adjustDevotionPoints(pointsReward)
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Dare Completed (+$pointsReward pts)",
+                body = "You completed '$dareTitle'. Total Devotion Points: $total.",
+                category = "COMMUNITY"
+            )
+        )
+        return total
+    }
+
+    suspend fun completeTimedChallenge(challenge: TimedChallengeEntity): Int {
+        db.timedChallengeDao().markCompleted(challenge.id, true, System.currentTimeMillis())
+        val total = prefs.adjustDevotionPoints(challenge.pointsReward)
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Timed Tease Complete (+${challenge.pointsReward} pts)",
+                body = "You finished '${challenge.title}' without breaking focus.",
+                category = "COMMUNITY"
+            )
+        )
+        return total
+    }
+
+    suspend fun redeemDevotionReward(reward: DevotionRewardEntity): Result<Int> {
+        val state = prefs.gateState.first()
+        if (reward.isUnlocked) {
+            return Result.failure(IllegalStateException("You already unlocked '${reward.title}'."))
+        }
+        if (state.devotionPoints < reward.pointsCost) {
+            val needed = reward.pointsCost - state.devotionPoints
+            return Result.failure(IllegalStateException("You need $needed more Devotion Points to unlock this treat."))
+        }
+        val remaining = prefs.adjustDevotionPoints(-reward.pointsCost)
+        db.devotionRewardDao().unlockReward(reward.id, System.currentTimeMillis())
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Reward Unlocked!",
+                body = "You redeemed '${reward.title}'. Let Master know when you'd like to claim it.",
+                category = "COMMUNITY"
+            )
+        )
+        return Result.success(remaining)
+    }
+
+    suspend fun setCurrentMood(mood: String) {
+        prefs.setCurrentMood(mood)
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Headspace Updated: $mood",
+                body = "Your current headspace is now set to '$mood'.",
+                category = "COMMUNITY"
+            )
+        )
+    }
+
+    suspend fun setBratLevel(level: Int) {
+        prefs.setBratLevel(level)
+    }
+
+    suspend fun recordBratConsequenceDrawn(title: String) {
+        prefs.adjustDevotionPoints(5)
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Consequence Jar Drawn",
+                body = "Playful task drawn: $title (+5 pts)",
+                category = "COMMUNITY"
+            )
+        )
+    }
+
+    suspend fun setSafewordLevel(level: SafewordLevel) {
+        prefs.setSafewordLevel(level)
+        val now = System.currentTimeMillis()
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Safeword Set: ${level.label}",
+                body = level.summary,
+                category = "SECURITY",
+                timestamp = now
+            )
+        )
+        // Also leave a timestamped safeword notice in Master's thread if logged in
+        val state = prefs.gateState.first()
+        if (state.isLoggedIn) {
+            val profile = db.userProfileDao().observeProfile().first()
+            val handle = profile?.handle ?: "@submissive"
+            val enc = crypto.encrypt("[SAFEWORD ${level.label.uppercase()}] ${level.summary}")
+            db.encryptedMessageDao().insertMessage(
+                EncryptedMessageEntity(
+                    threadId = MASTER_THREAD_ID,
+                    threadTitle = MASTER_THREAD_TITLE,
+                    senderHandle = handle,
+                    isFromMe = true,
+                    cipherTextBase64 = enc.cipherTextBase64,
+                    ivBase64 = enc.ivBase64,
+                    timestamp = now,
+                    isGroupMessage = false
+                )
+            )
+            if (level == SafewordLevel.RED) {
+                val reply = crypto.encrypt("Everything stops right now. You are safe, cared for, and I am right here with you. Take slow breaths and follow your aftercare checklist.")
+                db.encryptedMessageDao().insertMessage(
+                    EncryptedMessageEntity(
+                        threadId = MASTER_THREAD_ID,
+                        threadTitle = MASTER_THREAD_TITLE,
+                        senderHandle = "Master",
+                        isFromMe = false,
+                        cipherTextBase64 = reply.cipherTextBase64,
+                        ivBase64 = reply.ivBase64,
+                        timestamp = now + 500L,
+                        isGroupMessage = false
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun signalNeedAftercare() {
+        prefs.setCurrentMood("Need Aftercare")
+        val now = System.currentTimeMillis()
+        db.notificationDao().insertNotification(
+            AppNotificationEntity(
+                title = "Aftercare Alert Sent to Master",
+                body = "Master has been notified that you need gentle aftercare and grounding right now.",
+                category = "SECURITY",
+                timestamp = now
+            )
+        )
+        val profile = db.userProfileDao().observeProfile().first()
+        val handle = profile?.handle ?: "@submissive"
+        val enc = crypto.encrypt("[AFTERCARE REQUEST] I need gentle aftercare, reassurance, and grounding right now, Master.")
+        db.encryptedMessageDao().insertMessage(
+            EncryptedMessageEntity(
+                threadId = MASTER_THREAD_ID,
+                threadTitle = MASTER_THREAD_TITLE,
+                senderHandle = handle,
+                isFromMe = true,
+                cipherTextBase64 = enc.cipherTextBase64,
+                ivBase64 = enc.ivBase64,
+                timestamp = now,
+                isGroupMessage = false
+            )
+        )
+    }
+
+    suspend fun addRitualEvent(
+        title: String,
+        dayLabel: String,
+        timeLabel: String,
+        category: String
+    ): Result<Unit> {
+        if (title.isBlank()) return Result.failure(IllegalArgumentException("Enter a ritual or scene title."))
+        db.ritualEventDao().insert(
+            RitualEventEntity(
+                title = title.trim(),
+                dayLabel = dayLabel.trim().ifBlank { "This Week" },
+                timeLabel = timeLabel.trim().ifBlank { "9:00 PM" },
+                category = category.trim().ifBlank { "Ritual" }
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    suspend fun toggleRitualEvent(event: RitualEventEntity) {
+        val next = !event.isCompleted
+        db.ritualEventDao().setCompleted(event.id, next)
+        if (next) prefs.adjustDevotionPoints(10)
+    }
+
+    suspend fun deleteRitualEvent(id: Long) {
+        db.ritualEventDao().deleteById(id)
+    }
+
+    suspend fun updateDiscreetMode(enabled: Boolean, coverTitle: String?) {
+        prefs.updateDiscreetMode(enabled, coverTitle)
+    }
+
+    suspend fun updateAutoLockMinutes(minutes: Int) {
+        prefs.updateAutoLockMinutes(minutes)
+    }
+
+    suspend fun setPrivacyPin(pin: String?): Result<Unit> {
+        if (pin == null) {
+            prefs.setPrivacyPin(null)
+            return Result.success(Unit)
+        }
+        val clean = pin.trim()
+        if (clean.length != 4 || !clean.all { it.isDigit() }) {
+            return Result.failure(IllegalArgumentException("PIN must be exactly 4 digits."))
+        }
+        val hash = crypto.sha256Hex("happy_place_pin:$clean")
+        prefs.setPrivacyPin(hash)
+        return Result.success(Unit)
+    }
+
+    suspend fun verifyPrivacyPin(enteredPin: String): Boolean {
+        val state = prefs.gateState.first()
+        if (!state.pinEnabled || state.pinHash.isBlank()) return true
+        val candidateHash = crypto.sha256Hex("happy_place_pin:${enteredPin.trim()}")
+        return candidateHash == state.pinHash
     }
 
     suspend fun addMemoryTag(

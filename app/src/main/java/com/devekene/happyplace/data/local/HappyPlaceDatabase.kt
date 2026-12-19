@@ -13,9 +13,14 @@ import androidx.room.RoomDatabase
         MasterDirectiveEntity::class,
         EncryptedMessageEntity::class,
         MemoryTagEntity::class,
-        AppNotificationEntity::class
+        AppNotificationEntity::class,
+        VaultMediaEntity::class,
+        KinkChecklistEntity::class,
+        TimedChallengeEntity::class,
+        DevotionRewardEntity::class,
+        RitualEventEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class HappyPlaceDatabase : RoomDatabase() {
@@ -26,6 +31,11 @@ abstract class HappyPlaceDatabase : RoomDatabase() {
     abstract fun encryptedMessageDao(): EncryptedMessageDao
     abstract fun memoryTagDao(): MemoryTagDao
     abstract fun notificationDao(): AppNotificationDao
+    abstract fun vaultMediaDao(): VaultMediaDao
+    abstract fun kinkChecklistDao(): KinkChecklistDao
+    abstract fun timedChallengeDao(): TimedChallengeDao
+    abstract fun devotionRewardDao(): DevotionRewardDao
+    abstract fun ritualEventDao(): RitualEventDao
 
     companion object {
         @Volatile

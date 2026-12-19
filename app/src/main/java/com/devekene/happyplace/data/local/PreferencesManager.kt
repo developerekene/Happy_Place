@@ -40,7 +40,15 @@ data class AppGateState(
     val privateModeEnabled: Boolean = true,
     val screenshotProtectionEnabled: Boolean = true,
     val hideDistanceEnabled: Boolean = false,
-    val autoLockMinutes: Int = 5
+    val autoLockMinutes: Int = 1,
+    val currentMood: String = "Playful",
+    val devotionPoints: Int = 45,
+    val bratLevel: Int = 25,
+    val safewordLevel: String = SafewordLevel.GREEN.name,
+    val discreetModeEnabled: Boolean = false,
+    val discreetCoverTitle: String = "Daily Notes",
+    val pinEnabled: Boolean = false,
+    val pinHash: String = ""
 )
 
 class PreferencesManager(private val context: Context) {
@@ -70,6 +78,14 @@ class PreferencesManager(private val context: Context) {
         val SCREENSHOT_PROTECTION = booleanPreferencesKey("screenshot_protection_enabled")
         val HIDE_DISTANCE = booleanPreferencesKey("hide_distance_enabled")
         val AUTO_LOCK_MINUTES = intPreferencesKey("auto_lock_minutes")
+        val CURRENT_MOOD = stringPreferencesKey("current_mood")
+        val DEVOTION_POINTS = intPreferencesKey("devotion_points")
+        val BRAT_LEVEL = intPreferencesKey("brat_level")
+        val SAFEWORD_LEVEL = stringPreferencesKey("safeword_level")
+        val DISCREET_MODE = booleanPreferencesKey("discreet_mode_enabled")
+        val DISCREET_COVER_TITLE = stringPreferencesKey("discreet_cover_title")
+        val PIN_ENABLED = booleanPreferencesKey("pin_enabled")
+        val PIN_HASH = stringPreferencesKey("pin_hash")
     }
 
     val gateState: Flow<AppGateState> = context.happyPlaceDataStore.data.map { prefs ->
@@ -97,7 +113,15 @@ class PreferencesManager(private val context: Context) {
             privateModeEnabled = prefs[Keys.PRIVATE_MODE] ?: true,
             screenshotProtectionEnabled = prefs[Keys.SCREENSHOT_PROTECTION] ?: true,
             hideDistanceEnabled = prefs[Keys.HIDE_DISTANCE] ?: false,
-            autoLockMinutes = prefs[Keys.AUTO_LOCK_MINUTES] ?: 5
+            autoLockMinutes = prefs[Keys.AUTO_LOCK_MINUTES] ?: 1,
+            currentMood = prefs[Keys.CURRENT_MOOD] ?: "Playful",
+            devotionPoints = prefs[Keys.DEVOTION_POINTS] ?: 45,
+            bratLevel = prefs[Keys.BRAT_LEVEL] ?: 25,
+            safewordLevel = prefs[Keys.SAFEWORD_LEVEL] ?: SafewordLevel.GREEN.name,
+            discreetModeEnabled = prefs[Keys.DISCREET_MODE] ?: false,
+            discreetCoverTitle = prefs[Keys.DISCREET_COVER_TITLE] ?: "Daily Notes",
+            pinEnabled = prefs[Keys.PIN_ENABLED] ?: false,
+            pinHash = prefs[Keys.PIN_HASH] ?: ""
         )
     }
 
@@ -209,6 +233,61 @@ class PreferencesManager(private val context: Context) {
             screenshotProtection?.let { prefs[Keys.SCREENSHOT_PROTECTION] = it }
             hideDistance?.let { prefs[Keys.HIDE_DISTANCE] = it }
             locationConsent?.let { prefs[Keys.LOCATION_CONSENT] = it }
+        }
+    }
+
+    suspend fun setCurrentMood(mood: String) {
+        context.happyPlaceDataStore.edit { prefs ->
+            prefs[Keys.CURRENT_MOOD] = mood
+        }
+    }
+
+    suspend fun adjustDevotionPoints(delta: Int): Int {
+        var updated = 45
+        context.happyPlaceDataStore.edit { prefs ->
+            val current = prefs[Keys.DEVOTION_POINTS] ?: 45
+            updated = (current + delta).coerceAtLeast(0)
+            prefs[Keys.DEVOTION_POINTS] = updated
+        }
+        return updated
+    }
+
+    suspend fun setBratLevel(level: Int) {
+        context.happyPlaceDataStore.edit { prefs ->
+            prefs[Keys.BRAT_LEVEL] = level.coerceIn(0, 100)
+        }
+    }
+
+    suspend fun setSafewordLevel(level: SafewordLevel) {
+        context.happyPlaceDataStore.edit { prefs ->
+            prefs[Keys.SAFEWORD_LEVEL] = level.name
+        }
+    }
+
+    suspend fun updateDiscreetMode(enabled: Boolean, coverTitle: String? = null) {
+        context.happyPlaceDataStore.edit { prefs ->
+            prefs[Keys.DISCREET_MODE] = enabled
+            if (!coverTitle.isNullOrBlank()) {
+                prefs[Keys.DISCREET_COVER_TITLE] = coverTitle.trim()
+            }
+        }
+    }
+
+    suspend fun updateAutoLockMinutes(minutes: Int) {
+        context.happyPlaceDataStore.edit { prefs ->
+            prefs[Keys.AUTO_LOCK_MINUTES] = minutes.coerceAtLeast(0)
+        }
+    }
+
+    suspend fun setPrivacyPin(pinHash: String?) {
+        context.happyPlaceDataStore.edit { prefs ->
+            if (pinHash.isNullOrBlank()) {
+                prefs[Keys.PIN_ENABLED] = false
+                prefs[Keys.PIN_HASH] = ""
+            } else {
+                prefs[Keys.PIN_ENABLED] = true
+                prefs[Keys.PIN_HASH] = pinHash
+            }
         }
     }
 

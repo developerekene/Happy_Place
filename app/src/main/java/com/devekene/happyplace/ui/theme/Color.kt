@@ -28,8 +28,12 @@ val InkSubtle = Color(0xFF84686D)
 
 val VerifiedEmerald = Color(0xFF137346)
 val VerifiedEmeraldContainer = Color(0xFFE4F5EC)
+val WarningAmber = Color(0xFFB76E00)
+val WarningAmberContainer = Color(0xFFFFF4E0)
 val CrimsonAlert = Color(0xFFB31222)
 val CrimsonAlertContainer = Color(0xFFFDE8EA)
+val BloodRedDark = BloodRedDeep
+val CrimsonRose = CrimsonAccent
 
 // Semantic aliases for clean cross-screen compatibility
 val ObsidianPlum = PureWhite

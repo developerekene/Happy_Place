@@ -4,12 +4,17 @@ import com.devekene.happyplace.data.local.AnonymousSubProgressEntity
 import com.devekene.happyplace.data.local.AppGateState
 import com.devekene.happyplace.data.local.AppNotificationEntity
 import com.devekene.happyplace.data.local.ChatThreadSummary
+import com.devekene.happyplace.data.local.DevotionRewardEntity
+import com.devekene.happyplace.data.local.KinkChecklistEntity
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
 import com.devekene.happyplace.data.local.MemoryTagEntity
 import com.devekene.happyplace.data.local.PdfDownloadResult
+import com.devekene.happyplace.data.local.RitualEventEntity
 import com.devekene.happyplace.data.local.SelfFocusCategory
 import com.devekene.happyplace.data.local.SelfFocusEntryEntity
+import com.devekene.happyplace.data.local.TimedChallengeEntity
 import com.devekene.happyplace.data.local.UserProfileEntity
+import com.devekene.happyplace.data.local.VaultMediaEntity
 import com.devekene.happyplace.ui.navigation.AppScreen
 import com.devekene.happyplace.ui.navigation.MainTab
 
@@ -85,6 +90,14 @@ data class AppState(
     val chatThreads: List<ChatThreadSummary> = emptyList(),
     val memories: List<MemoryTagEntity> = emptyList(),
     val notifications: List<AppNotificationEntity> = emptyList(),
+    val vaultMedia: List<VaultMediaEntity> = emptyList(),
+    val kinkChecklist: List<KinkChecklistEntity> = emptyList(),
+    val timedChallenges: List<TimedChallengeEntity> = emptyList(),
+    val devotionRewards: List<DevotionRewardEntity> = emptyList(),
+    val ritualEvents: List<RitualEventEntity> = emptyList(),
+    val isDecoyVisible: Boolean = false,
+    val isPinLocked: Boolean = false,
+    val pinError: String? = null,
     val authUiState: AuthUiState = AuthUiState(),
     val pdfUiState: AgreementPdfUiState = AgreementPdfUiState(),
     val activeChatTarget: ActiveChatTarget? = null,
