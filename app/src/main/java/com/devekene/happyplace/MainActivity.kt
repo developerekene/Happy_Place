@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.devekene.happyplace.data.local.SafewordLevel
 import com.devekene.happyplace.security.BiometricAuthHelper
 import com.devekene.happyplace.security.BiometricAvailability
+import com.devekene.happyplace.security.DeviceEffectsHelper
 import com.devekene.happyplace.store.AppAction
 import com.devekene.happyplace.ui.navigation.AppScreen
 import com.devekene.happyplace.ui.navigation.HappyPlaceViewModel
@@ -47,6 +48,7 @@ import com.devekene.happyplace.ui.screens.EncryptedChatScreen
 import com.devekene.happyplace.ui.screens.ForgotPasswordScreen
 import com.devekene.happyplace.ui.screens.LoginScreen
 import com.devekene.happyplace.ui.screens.MainTabsScreen
+import com.devekene.happyplace.ui.screens.MasterAdminDashboardScreen
 import com.devekene.happyplace.ui.screens.OnboardingScreen
 import com.devekene.happyplace.ui.screens.PinUnlockOverlay
 import com.devekene.happyplace.ui.screens.SignUpScreen
@@ -106,6 +108,18 @@ class MainActivity : FragmentActivity() {
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+
+                // Shake-to-Hide & Flip Face-Down Instant Panic Sensor
+                DisposableEffect(appState.gateState.shakeToHideEnabled, appState.gateState.isLoggedIn) {
+                    val unregister = if (appState.gateState.shakeToHideEnabled && appState.gateState.isLoggedIn) {
+                        DeviceEffectsHelper.registerPanicMotionListener(context) {
+                            viewModel.dispatch(AppAction.SetDecoyVisible(true))
+                        }
+                    } else {
+                        null
+                    }
+                    onDispose { unregister?.invoke() }
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -261,6 +275,62 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
             )
         }
 
+        AppScreen.MASTER_DASHBOARD -> {
+            MasterAdminDashboardScreen(
+                members = state.managedMembers,
+                timedChallenges = state.timedChallenges,
+                masterDirectives = state.masterDirectives,
+                vaultMedia = state.vaultMedia,
+                statusBanner = state.statusBanner,
+                onClearStatusBanner = { viewModel.dispatch(AppAction.ClearStatusBanner) },
+                onApproveKyc = { memberId -> viewModel.dispatch(AppAction.AdminApproveKyc(memberId)) },
+                onRejectKyc = { memberId, reason -> viewModel.dispatch(AppAction.AdminRejectKyc(memberId, reason)) },
+                onSetMemberStatus = { memberId, status ->
+                    viewModel.dispatch(AppAction.AdminSetMemberStatus(memberId, status))
+                },
+                onAdjustPoints = { memberId, delta, note ->
+                    viewModel.dispatch(AppAction.AdminAdjustMemberPoints(memberId, delta, note))
+                },
+                onAssignTask = { memberId, title, instructions, durationSeconds, pointsReward ->
+                    viewModel.dispatch(
+                        AppAction.AdminAssignTask(
+                            memberId = memberId,
+                            title = title,
+                            instructions = instructions,
+                            durationSeconds = durationSeconds,
+                            pointsReward = pointsReward
+                        )
+                    )
+                },
+                onChatWithMember = { member ->
+                    viewModel.dispatch(AppAction.AdminOpenMemberChat(member))
+                },
+                onApproveTaskProof = { challengeId ->
+                    viewModel.dispatch(AppAction.AdminApproveTaskProof(challengeId))
+                },
+                onApproveDirectiveProof = { directiveId ->
+                    viewModel.dispatch(AppAction.AdminApproveDirectiveProof(directiveId))
+                },
+                onPickOutfit = { mediaId ->
+                    viewModel.dispatch(AppAction.AdminPickOutfit(mediaId))
+                },
+                onAddMasterDare = { title, instructions, points ->
+                    viewModel.dispatch(
+                        AppAction.AddCustomPlayItem(
+                            itemType = "DARE",
+                            title = title,
+                            instructions = instructions,
+                            linkedKinkName = "Daily Protocols",
+                            pointsReward = points,
+                            createdByMaster = true
+                        )
+                    )
+                },
+                onQuickHide = { viewModel.dispatch(AppAction.SetDecoyVisible(true)) },
+                onSignOut = { viewModel.dispatch(AppAction.Logout) }
+            )
+        }
+
         AppScreen.MAIN_TABS -> {
             MainTabsScreen(
                 selectedTab = state.selectedTab,
@@ -279,6 +349,8 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                 timedChallenges = state.timedChallenges,
                 devotionRewards = state.devotionRewards,
                 ritualEvents = state.ritualEvents,
+                customPlayItems = state.customPlayItems,
+                moodLogs = state.moodLogs,
                 statusBanner = state.statusBanner,
                 onClearStatusBanner = { viewModel.dispatch(AppAction.ClearStatusBanner) },
                 onOpenMasterChat = { viewModel.dispatch(AppAction.OpenMasterChat) },
@@ -287,9 +359,22 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                 onSetCurrentMood = { mood -> viewModel.dispatch(AppAction.SetCurrentMood(mood)) },
                 onSetSafeword = { level -> viewModel.dispatch(AppAction.SetSafewordLevel(level)) },
                 onCompleteDare = { title, pts -> viewModel.dispatch(AppAction.CompleteDareWheel(title, pts)) },
-                onCompleteTimedChallenge = { challenge -> viewModel.dispatch(AppAction.CompleteTimedChallenge(challenge)) },
-                onAddVaultMedia = { title, caption, category, uri ->
-                    viewModel.dispatch(AppAction.AddVaultMedia(title, caption, category, uri))
+                onAddCustomPlayItem = { itemType, title, instructions, kink, pts ->
+                    viewModel.dispatch(
+                        AppAction.AddCustomPlayItem(
+                            itemType = itemType,
+                            title = title,
+                            instructions = instructions,
+                            linkedKinkName = kink,
+                            pointsReward = pts
+                        )
+                    )
+                },
+                onCompleteTimedChallenge = { challenge, proofUri, proofNote ->
+                    viewModel.dispatch(AppAction.CompleteTimedChallenge(challenge, proofUri, proofNote))
+                },
+                onAddVaultMedia = { title, caption, folder, uri ->
+                    viewModel.dispatch(AppAction.AddVaultMedia(title, caption, folder, uri))
                 },
                 onDeleteVaultMedia = { id -> viewModel.dispatch(AppAction.DeleteVaultMedia(id)) },
                 onUpdateKinkStatus = { id, status -> viewModel.dispatch(AppAction.UpdateKinkChecklistStatus(id, status)) },
@@ -297,11 +382,32 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                 onRedeemReward = { reward -> viewModel.dispatch(AppAction.RedeemDevotionReward(reward)) },
                 onSetBratLevel = { lvl -> viewModel.dispatch(AppAction.SetBratLevel(lvl)) },
                 onConsequenceDrawn = { title -> viewModel.dispatch(AppAction.RecordBratConsequenceDrawn(title)) },
+                onSignSceneAgreement = { notes, shareToMaster ->
+                    viewModel.dispatch(AppAction.SignSceneAgreement(notes, shareToMaster))
+                },
+                onCompleteSubDropCheckIn = { note ->
+                    viewModel.dispatch(AppAction.CompleteSubDropCheckIn(note))
+                },
+                onStartSafetyTimer = { mins, contact, loc ->
+                    viewModel.dispatch(AppAction.StartSafetyTimer(mins, contact, loc))
+                },
+                onConfirmSafetyTimerSafe = {
+                    viewModel.dispatch(AppAction.ConfirmSafetyTimerSafe)
+                },
                 onAddRitual = { title, day, time, cat -> viewModel.dispatch(AppAction.AddRitualEvent(title, day, time, cat)) },
                 onToggleRitual = { ritual -> viewModel.dispatch(AppAction.ToggleRitualEvent(ritual)) },
                 onDeleteRitual = { id -> viewModel.dispatch(AppAction.DeleteRitualEvent(id)) },
                 onUpdateDiscreetMode = { enabled, coverTitle ->
                     viewModel.dispatch(AppAction.UpdateDiscreetMode(enabled, coverTitle))
+                },
+                onToggleLauncherIconDisguise = { disguised ->
+                    viewModel.dispatch(AppAction.ToggleLauncherIconDisguise(context, disguised))
+                },
+                onSetShakeToHide = { enabled ->
+                    viewModel.dispatch(AppAction.SetShakeToHideEnabled(enabled))
+                },
+                onSetHaptics = { enabled ->
+                    viewModel.dispatch(AppAction.SetHapticsEnabled(enabled))
                 },
                 onUpdateAutoLockMinutes = { mins -> viewModel.dispatch(AppAction.UpdateAutoLockMinutes(mins)) },
                 onSetPrivacyPin = { pin -> viewModel.dispatch(AppAction.SetPrivacyPin(pin)) },
@@ -388,6 +494,7 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                 EncryptedChatScreen(
                     threadTitle = target.title,
                     isGroup = target.isGroup,
+                    isMasterSender = target.isMasterSender,
                     currentMood = state.gateState.currentMood,
                     safewordLevel = currentSafeword,
                     messages = messages,
@@ -397,7 +504,8 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                                 threadId = target.threadId,
                                 threadTitle = target.title,
                                 text = text,
-                                isGroup = target.isGroup
+                                isGroup = target.isGroup,
+                                asMaster = target.isMasterSender
                             )
                         )
                     },
@@ -407,7 +515,8 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                                 threadId = target.threadId,
                                 threadTitle = target.title,
                                 audioPath = audioPath,
-                                durationSeconds = duration
+                                durationSeconds = duration,
+                                asMaster = target.isMasterSender
                             )
                         )
                     },
@@ -419,7 +528,8 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                                 photoUri = photoUri,
                                 caption = caption,
                                 isViewOnce = isViewOnce,
-                                includeWatermark = watermark
+                                includeWatermark = watermark,
+                                asMaster = target.isMasterSender
                             )
                         )
                     },
@@ -439,6 +549,7 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
 
         AppScreen.AFTERCARE -> {
             AftercareScreen(
+                hapticsEnabled = state.gateState.hapticsEnabled,
                 onSignalMaster = { viewModel.dispatch(AppAction.SignalNeedAftercare) },
                 onBack = { viewModel.dispatch(AppAction.CloseAftercareMode) }
             )

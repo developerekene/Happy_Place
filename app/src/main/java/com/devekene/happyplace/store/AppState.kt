@@ -4,10 +4,14 @@ import com.devekene.happyplace.data.local.AnonymousSubProgressEntity
 import com.devekene.happyplace.data.local.AppGateState
 import com.devekene.happyplace.data.local.AppNotificationEntity
 import com.devekene.happyplace.data.local.ChatThreadSummary
+import com.devekene.happyplace.data.local.CustomPlayItemEntity
 import com.devekene.happyplace.data.local.DevotionRewardEntity
 import com.devekene.happyplace.data.local.KinkChecklistEntity
+import com.devekene.happyplace.data.local.ManagedMemberEntity
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
 import com.devekene.happyplace.data.local.MemoryTagEntity
+import com.devekene.happyplace.data.local.MoodLogEntity
+import com.devekene.happyplace.data.local.ObedienceRank
 import com.devekene.happyplace.data.local.PdfDownloadResult
 import com.devekene.happyplace.data.local.RitualEventEntity
 import com.devekene.happyplace.data.local.SelfFocusCategory
@@ -21,7 +25,8 @@ import com.devekene.happyplace.ui.navigation.MainTab
 data class ActiveChatTarget(
     val threadId: String,
     val title: String,
-    val isGroup: Boolean
+    val isGroup: Boolean,
+    val isMasterSender: Boolean = false
 )
 
 data class AuthUiState(
@@ -38,9 +43,6 @@ data class AgreementPdfUiState(
     val errorMessage: String? = null
 )
 
-/**
- * Tracks all 5 prerequisites required before starting a direct conversation with Master.
- */
 data class MasterChatReadiness(
     val kycCompleted: Boolean = false,
     val profileCompleted: Boolean = false,
@@ -64,7 +66,7 @@ data class MasterChatReadiness(
 
     fun missingSummary(): String {
         val missing = buildList {
-            if (!kycCompleted) add("18+ identity verification (KYC)")
+            if (!kycCompleted) add("Master-approved 18+ identity verification (KYC)")
             if (!profileCompleted) add("all profile details")
             if (!kinksAdded) add("your kinks")
             if (!protocolsAdded) add("your protocols")
@@ -75,15 +77,12 @@ data class MasterChatReadiness(
     }
 }
 
-/**
- * Single immutable Redux state tree for the entire Happy Place application.
- * Hydrated continuously from Room + DataStore to simulate a persistent backend.
- */
 data class AppState(
     val currentScreen: AppScreen = AppScreen.SPLASH,
     val selectedTab: MainTab = MainTab.DASHBOARD,
     val gateState: AppGateState = AppGateState(),
     val userProfile: UserProfileEntity? = null,
+    val managedMembers: List<ManagedMemberEntity> = emptyList(),
     val selfFocusEntries: List<SelfFocusEntryEntity> = emptyList(),
     val anonymousSubProgress: List<AnonymousSubProgressEntity> = emptyList(),
     val masterDirectives: List<MasterDirectiveEntity> = emptyList(),
@@ -95,6 +94,8 @@ data class AppState(
     val timedChallenges: List<TimedChallengeEntity> = emptyList(),
     val devotionRewards: List<DevotionRewardEntity> = emptyList(),
     val ritualEvents: List<RitualEventEntity> = emptyList(),
+    val customPlayItems: List<CustomPlayItemEntity> = emptyList(),
+    val moodLogs: List<MoodLogEntity> = emptyList(),
     val isDecoyVisible: Boolean = false,
     val isPinLocked: Boolean = false,
     val pinError: String? = null,
@@ -105,6 +106,9 @@ data class AppState(
     val keyFingerprint: String = "",
     val lastSyncedAction: String = "STORE_INIT"
 ) {
+    val obedienceRank: ObedienceRank
+        get() = ObedienceRank.fromPoints(gateState.devotionPoints)
+
     val masterReadiness: MasterChatReadiness
         get() {
             val profile = userProfile

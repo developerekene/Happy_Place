@@ -45,11 +45,13 @@ import com.devekene.happyplace.data.local.AnonymousSubProgressEntity
 import com.devekene.happyplace.data.local.AppGateState
 import com.devekene.happyplace.data.local.AppNotificationEntity
 import com.devekene.happyplace.data.local.ChatThreadSummary
+import com.devekene.happyplace.data.local.CustomPlayItemEntity
 import com.devekene.happyplace.data.local.DevotionRewardEntity
 import com.devekene.happyplace.data.local.KinkChecklistEntity
 import com.devekene.happyplace.data.local.KinkConsentStatus
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
 import com.devekene.happyplace.data.local.MemoryTagEntity
+import com.devekene.happyplace.data.local.MoodLogEntity
 import com.devekene.happyplace.data.local.ProfileVisibility
 import com.devekene.happyplace.data.local.RitualEventEntity
 import com.devekene.happyplace.data.local.SafewordLevel
@@ -84,6 +86,8 @@ fun MainTabsScreen(
     timedChallenges: List<TimedChallengeEntity>,
     devotionRewards: List<DevotionRewardEntity>,
     ritualEvents: List<RitualEventEntity>,
+    customPlayItems: List<CustomPlayItemEntity>,
+    moodLogs: List<MoodLogEntity>,
     statusBanner: String?,
     onClearStatusBanner: () -> Unit,
     onOpenMasterChat: () -> Unit,
@@ -92,18 +96,26 @@ fun MainTabsScreen(
     onSetCurrentMood: (String) -> Unit,
     onSetSafeword: (SafewordLevel) -> Unit,
     onCompleteDare: (String, Int) -> Unit,
-    onCompleteTimedChallenge: (TimedChallengeEntity) -> Unit,
-    onAddVaultMedia: (title: String, caption: String, category: String, uri: String) -> Unit,
+    onAddCustomPlayItem: (itemType: String, title: String, instructions: String, kink: String, pts: Int) -> Unit,
+    onCompleteTimedChallenge: (TimedChallengeEntity, String?, String?) -> Unit,
+    onAddVaultMedia: (title: String, caption: String, folder: String, uri: String) -> Unit,
     onDeleteVaultMedia: (Long) -> Unit,
     onUpdateKinkStatus: (Long, KinkConsentStatus) -> Unit,
     onAddCustomKink: (String, String, KinkConsentStatus) -> Unit,
     onRedeemReward: (DevotionRewardEntity) -> Unit,
     onSetBratLevel: (Int) -> Unit,
     onConsequenceDrawn: (String) -> Unit,
+    onSignSceneAgreement: (String, Boolean) -> Unit,
+    onCompleteSubDropCheckIn: (String) -> Unit,
+    onStartSafetyTimer: (Int, String, String) -> Unit,
+    onConfirmSafetyTimerSafe: () -> Unit,
     onAddRitual: (title: String, day: String, time: String, category: String) -> Unit,
     onToggleRitual: (RitualEventEntity) -> Unit,
     onDeleteRitual: (Long) -> Unit,
     onUpdateDiscreetMode: (enabled: Boolean, coverTitle: String?) -> Unit,
+    onToggleLauncherIconDisguise: (Boolean) -> Unit,
+    onSetShakeToHide: (Boolean) -> Unit,
+    onSetHaptics: (Boolean) -> Unit,
     onUpdateAutoLockMinutes: (Int) -> Unit,
     onSetPrivacyPin: (String?) -> Unit,
     onLockWithPinNow: () -> Unit,
@@ -256,15 +268,19 @@ fun MainTabsScreen(
                         )
                         MainTab.PLAY -> PlayStudioTab(
                             gateState = gateState,
+                            userProfile = userProfile,
                             vaultMedia = vaultMedia,
                             kinkChecklist = kinkChecklist,
                             timedChallenges = timedChallenges,
                             devotionRewards = devotionRewards,
                             ritualEvents = ritualEvents,
+                            customPlayItems = customPlayItems,
+                            moodLogs = moodLogs,
                             onQuickHide = onQuickHide,
                             onSetSafeword = onSetSafeword,
                             onOpenAftercare = onOpenAftercare,
                             onCompleteDare = onCompleteDare,
+                            onAddCustomPlayItem = onAddCustomPlayItem,
                             onSavePromptToFantasies = onAddSelfFocusEntry,
                             onOpenMasterChat = onOpenMasterChat,
                             onCompleteTimedChallenge = onCompleteTimedChallenge,
@@ -275,6 +291,10 @@ fun MainTabsScreen(
                             onRedeemReward = onRedeemReward,
                             onSetBratLevel = onSetBratLevel,
                             onConsequenceDrawn = onConsequenceDrawn,
+                            onSignSceneAgreement = onSignSceneAgreement,
+                            onCompleteSubDropCheckIn = onCompleteSubDropCheckIn,
+                            onStartSafetyTimer = onStartSafetyTimer,
+                            onConfirmSafetyTimerSafe = onConfirmSafetyTimerSafe,
                             onAddRitual = onAddRitual,
                             onToggleRitual = onToggleRitual,
                             onDeleteRitual = onDeleteRitual
@@ -295,6 +315,9 @@ fun MainTabsScreen(
                             gateState = gateState,
                             onUpdatePrivacySettings = onUpdatePrivacySettings,
                             onUpdateDiscreetMode = onUpdateDiscreetMode,
+                            onToggleLauncherIconDisguise = onToggleLauncherIconDisguise,
+                            onSetShakeToHide = onSetShakeToHide,
+                            onSetHaptics = onSetHaptics,
                             onTriggerQuickHide = onQuickHide,
                             onUpdateAutoLockMinutes = onUpdateAutoLockMinutes,
                             onSetPrivacyPin = onSetPrivacyPin,

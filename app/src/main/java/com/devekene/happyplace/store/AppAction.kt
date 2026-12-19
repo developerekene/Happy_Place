@@ -3,7 +3,9 @@ package com.devekene.happyplace.store
 import android.content.Context
 import com.devekene.happyplace.data.local.DevotionRewardEntity
 import com.devekene.happyplace.data.local.KinkConsentStatus
+import com.devekene.happyplace.data.local.ManagedMemberEntity
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
+import com.devekene.happyplace.data.local.MemberAccountStatus
 import com.devekene.happyplace.data.local.ProfileVisibility
 import com.devekene.happyplace.data.local.RitualEventEntity
 import com.devekene.happyplace.data.local.SafewordLevel
@@ -13,9 +15,6 @@ import com.devekene.happyplace.data.local.TimedChallengeEntity
 import com.devekene.happyplace.ui.navigation.AppScreen
 import com.devekene.happyplace.ui.navigation.MainTab
 
-/**
- * Unidirectional Redux Actions representing every user intent and persistent backend command.
- */
 sealed interface AppAction {
     // Navigation & Flow
     data object ResolveInitialDestination : AppAction
@@ -25,7 +24,7 @@ sealed interface AppAction {
     data object OpenAftercareMode : AppAction
     data object CloseAftercareMode : AppAction
 
-    // Disclosure Agreement (Sign, automatically download PDF, and proceed once)
+    // Disclosure Agreement
     data class SubmitAndDownloadAgreement(
         val context: Context,
         val initials: String,
@@ -34,7 +33,7 @@ sealed interface AppAction {
         val padHeight: Float
     ) : AppAction
 
-    // Auth (Email/Password + Google + Forgot Password + Biometric)
+    // Auth (Submissive + Master Super Admin domdaddye@gmail.com)
     data class SignUpWithEmail(val email: String, val password: String) : AppAction
     data class ContinueWithGoogle(val googleEmail: String, val displayName: String) : AppAction
     data class LoginWithEmail(val emailOrHandle: String, val password: String) : AppAction
@@ -43,6 +42,23 @@ sealed interface AppAction {
     data object BiometricUnlockSuccess : AppAction
     data object Logout : AppAction
     data object ClearAuthMessages : AppAction
+
+    // Master Super Admin Actions (domdaddye@gmail.com)
+    data class AdminApproveKyc(val memberId: String) : AppAction
+    data class AdminRejectKyc(val memberId: String, val reason: String) : AppAction
+    data class AdminSetMemberStatus(val memberId: String, val status: MemberAccountStatus) : AppAction
+    data class AdminAdjustMemberPoints(val memberId: String, val delta: Int, val note: String) : AppAction
+    data class AdminAssignTask(
+        val memberId: String,
+        val title: String,
+        val instructions: String,
+        val durationSeconds: Int,
+        val pointsReward: Int
+    ) : AppAction
+    data class AdminOpenMemberChat(val member: ManagedMemberEntity) : AppAction
+    data class AdminApproveTaskProof(val challengeId: String) : AppAction
+    data class AdminApproveDirectiveProof(val directiveId: String) : AppAction
+    data class AdminPickOutfit(val mediaId: Long) : AppAction
 
     // Identity Check (18+ KYC)
     data class CompleteKycVerification(
@@ -73,14 +89,16 @@ sealed interface AppAction {
         val threadId: String,
         val threadTitle: String,
         val text: String,
-        val isGroup: Boolean
+        val isGroup: Boolean,
+        val asMaster: Boolean = false
     ) : AppAction
 
     data class SendVoiceMessage(
         val threadId: String,
         val threadTitle: String,
         val audioPath: String,
-        val durationSeconds: Int
+        val durationSeconds: Int,
+        val asMaster: Boolean = false
     ) : AppAction
 
     data class SendPhotoMessage(
@@ -89,7 +107,8 @@ sealed interface AppAction {
         val photoUri: String,
         val caption: String,
         val isViewOnce: Boolean,
-        val includeWatermark: Boolean
+        val includeWatermark: Boolean,
+        val asMaster: Boolean = false
     ) : AppAction
 
     data class MarkMessageViewed(val messageId: Long) : AppAction
@@ -104,12 +123,13 @@ sealed interface AppAction {
     data class ToggleSelfFocusCompleted(val entry: SelfFocusEntryEntity) : AppAction
     data class DeleteSelfFocusEntry(val id: Long) : AppAction
     data class ToggleMasterDirective(val directive: MasterDirectiveEntity) : AppAction
+    data class SubmitDirectiveProof(val directiveId: String, val proofUri: String?, val proofNote: String) : AppAction
 
-    // 15 New Play, Sensual, Safety & Discretion Features
+    // Play, Sensual Vault Folders, Custom Dares/Consequences, Scene Agreement, Safety & Care
     data class AddVaultMedia(
         val title: String,
         val caption: String,
-        val category: String,
+        val folder: String,
         val imageUri: String
     ) : AppAction
 
@@ -121,14 +141,34 @@ sealed interface AppAction {
         val status: KinkConsentStatus
     ) : AppAction
 
+    data class AddCustomPlayItem(
+        val itemType: String, // "DARE" or "CONSEQUENCE"
+        val title: String,
+        val instructions: String,
+        val linkedKinkName: String,
+        val pointsReward: Int,
+        val createdByMaster: Boolean = false
+    ) : AppAction
+
+    data class DeleteCustomPlayItem(val id: Long) : AppAction
+
     data class CompleteDareWheel(val dareTitle: String, val pointsReward: Int) : AppAction
-    data class CompleteTimedChallenge(val challenge: TimedChallengeEntity) : AppAction
+    data class CompleteTimedChallenge(
+        val challenge: TimedChallengeEntity,
+        val proofUri: String? = null,
+        val proofNote: String? = null
+    ) : AppAction
     data class RedeemDevotionReward(val reward: DevotionRewardEntity) : AppAction
     data class SetCurrentMood(val mood: String) : AppAction
     data class SetBratLevel(val level: Int) : AppAction
     data class RecordBratConsequenceDrawn(val title: String) : AppAction
     data class SetSafewordLevel(val level: SafewordLevel) : AppAction
     data object SignalNeedAftercare : AppAction
+
+    data class SignSceneAgreement(val customNotes: String, val shareToMaster: Boolean) : AppAction
+    data class CompleteSubDropCheckIn(val feelingNote: String) : AppAction
+    data class StartSafetyTimer(val durationMinutes: Int, val trustedContact: String, val locationNote: String) : AppAction
+    data object ConfirmSafetyTimerSafe : AppAction
 
     data class AddRitualEvent(
         val title: String,
@@ -140,9 +180,12 @@ sealed interface AppAction {
     data class ToggleRitualEvent(val event: RitualEventEntity) : AppAction
     data class DeleteRitualEvent(val id: Long) : AppAction
 
-    // Discreet Decoy Screen & Auto-Lock PIN
+    // Discreet Decoy Screen, Launcher Icon Disguise, Shake-to-Hide, Haptics & PIN
     data class SetDecoyVisible(val visible: Boolean) : AppAction
     data class UpdateDiscreetMode(val enabled: Boolean, val coverTitle: String? = null) : AppAction
+    data class ToggleLauncherIconDisguise(val context: Context, val disguised: Boolean) : AppAction
+    data class SetShakeToHideEnabled(val enabled: Boolean) : AppAction
+    data class SetHapticsEnabled(val enabled: Boolean) : AppAction
     data class UpdateAutoLockMinutes(val minutes: Int) : AppAction
     data class SetPrivacyPin(val pin: String?) : AppAction
     data object LockWithPin : AppAction

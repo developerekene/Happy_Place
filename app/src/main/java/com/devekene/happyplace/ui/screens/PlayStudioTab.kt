@@ -1,5 +1,9 @@
 package com.devekene.happyplace.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -25,6 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
@@ -36,6 +42,7 @@ import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -43,6 +50,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,20 +69,27 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devekene.happyplace.data.local.AppGateState
+import com.devekene.happyplace.data.local.CustomPlayItemEntity
 import com.devekene.happyplace.data.local.DareWheelItem
 import com.devekene.happyplace.data.local.DevotionRewardEntity
 import com.devekene.happyplace.data.local.KinkChecklistEntity
 import com.devekene.happyplace.data.local.KinkConsentStatus
+import com.devekene.happyplace.data.local.MoodLogEntity
 import com.devekene.happyplace.data.local.PlayCatalog
+import com.devekene.happyplace.data.local.PromptCardItem
+import com.devekene.happyplace.data.local.PromptIntensity
 import com.devekene.happyplace.data.local.RitualEventEntity
 import com.devekene.happyplace.data.local.SafewordLevel
 import com.devekene.happyplace.data.local.SelfFocusCategory
 import com.devekene.happyplace.data.local.TimedChallengeEntity
+import com.devekene.happyplace.data.local.UserProfileEntity
 import com.devekene.happyplace.data.local.VaultMediaEntity
+import com.devekene.happyplace.security.DeviceEffectsHelper
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
 import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
 import com.devekene.happyplace.ui.theme.BloodRedContainer
@@ -98,31 +113,41 @@ private enum class PlaySection(val label: String) {
     VAULT("Sensual Vault"),
     CHECKLIST("Yes / Maybe / No"),
     REWARDS("Rewards & Brat"),
+    SCENE_CARE("Scene & Safety"),
+    INSIGHTS("Insights"),
     RITUALS("Rituals")
 }
 
 @Composable
 fun PlayStudioTab(
     gateState: AppGateState,
+    userProfile: UserProfileEntity?,
     vaultMedia: List<VaultMediaEntity>,
     kinkChecklist: List<KinkChecklistEntity>,
     timedChallenges: List<TimedChallengeEntity>,
     devotionRewards: List<DevotionRewardEntity>,
     ritualEvents: List<RitualEventEntity>,
+    customPlayItems: List<CustomPlayItemEntity>,
+    moodLogs: List<MoodLogEntity>,
     onQuickHide: () -> Unit,
     onSetSafeword: (SafewordLevel) -> Unit,
     onOpenAftercare: () -> Unit,
     onCompleteDare: (String, Int) -> Unit,
+    onAddCustomPlayItem: (itemType: String, title: String, instructions: String, kink: String, pts: Int) -> Unit,
     onSavePromptToFantasies: (SelfFocusCategory, String, String, String) -> Unit,
     onOpenMasterChat: () -> Unit,
-    onCompleteTimedChallenge: (TimedChallengeEntity) -> Unit,
-    onAddVaultMedia: (title: String, caption: String, category: String, uri: String) -> Unit,
+    onCompleteTimedChallenge: (TimedChallengeEntity, String?, String?) -> Unit,
+    onAddVaultMedia: (title: String, caption: String, folder: String, uri: String) -> Unit,
     onDeleteVaultMedia: (Long) -> Unit,
     onUpdateKinkStatus: (Long, KinkConsentStatus) -> Unit,
     onAddCustomKink: (String, String, KinkConsentStatus) -> Unit,
     onRedeemReward: (DevotionRewardEntity) -> Unit,
     onSetBratLevel: (Int) -> Unit,
     onConsequenceDrawn: (String) -> Unit,
+    onSignSceneAgreement: (String, Boolean) -> Unit,
+    onCompleteSubDropCheckIn: (String) -> Unit,
+    onStartSafetyTimer: (Int, String, String) -> Unit,
+    onConfirmSafetyTimerSafe: () -> Unit,
     onAddRitual: (title: String, day: String, time: String, category: String) -> Unit,
     onToggleRitual: (RitualEventEntity) -> Unit,
     onDeleteRitual: (Long) -> Unit
@@ -131,8 +156,12 @@ fun PlayStudioTab(
     val currentSafeword = remember(gateState.safewordLevel) {
         runCatching { SafewordLevel.valueOf(gateState.safewordLevel) }.getOrDefault(SafewordLevel.GREEN)
     }
-    val safeDares = remember(kinkChecklist) { PlayCatalog.filterSafeDares(kinkChecklist) }
-    val safeConsequences = remember(kinkChecklist) { PlayCatalog.filterSafeConsequences(kinkChecklist) }
+    val safeDares = remember(kinkChecklist, customPlayItems) {
+        PlayCatalog.filterSafeDares(kinkChecklist, customPlayItems)
+    }
+    val safeConsequences = remember(kinkChecklist, customPlayItems) {
+        PlayCatalog.filterSafeConsequences(kinkChecklist, customPlayItems)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -143,7 +172,6 @@ fun PlayStudioTab(
         verticalArrangement = Arrangement.spacedBy(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Header with Devotion Points & Quick-Hide
         item {
             Column(
                 modifier = Modifier
@@ -164,7 +192,7 @@ fun PlayStudioTab(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Naughty games, blurred sensual vault, limits, and care.",
+                            text = "Naughty games, sensual closet, limits, safety, and insights.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InkMuted
                         )
@@ -183,40 +211,18 @@ fun PlayStudioTab(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Stars,
-                                    contentDescription = "Devotion Points",
-                                    tint = BloodRedPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "${gateState.devotionPoints} pts",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = BloodRedPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Icon(Icons.Filled.Stars, contentDescription = "Devotion Points", tint = BloodRedPrimary, modifier = Modifier.size(16.dp))
+                                Text("${gateState.devotionPoints} pts", style = MaterialTheme.typography.labelLarge, color = BloodRedPrimary, fontWeight = FontWeight.Bold)
                             }
                         }
-                        IconButton(
-                            onClick = onQuickHide,
-                            modifier = Modifier.testTag("play_quick_hide_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.VisibilityOff,
-                                contentDescription = "Quick hide screen",
-                                tint = BloodRedPrimary
-                            )
+                        IconButton(onClick = onQuickHide, modifier = Modifier.testTag("play_quick_hide_button")) {
+                            Icon(Icons.Filled.VisibilityOff, contentDescription = "Quick hide screen", tint = BloodRedPrimary)
                         }
                     }
                 }
 
-                // Persistent Safeword Control Bar
-                SafewordControlBar(
-                    currentLevel = currentSafeword,
-                    onSelectLevel = onSetSafeword
-                )
+                SafewordControlBar(currentLevel = currentSafeword, onSelectLevel = onSetSafeword)
 
-                // Section selector chips
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(PlaySection.entries) { section ->
                         FilterChip(
@@ -240,7 +246,11 @@ fun PlayStudioTab(
                     DareWheelCard(
                         safeDares = safeDares,
                         hardLimitCount = kinkChecklist.count { it.status == KinkConsentStatus.HARD_LIMIT.name },
-                        onCompleteDare = onCompleteDare
+                        hapticsEnabled = gateState.hapticsEnabled,
+                        onCompleteDare = onCompleteDare,
+                        onAddCustomDare = { title, instructions, pts ->
+                            onAddCustomPlayItem("DARE", title, instructions, "Custom", pts)
+                        }
                     )
                 }
                 item {
@@ -258,28 +268,20 @@ fun PlayStudioTab(
                 }
                 item {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 600.dp),
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "Timed Tease Challenges",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = InkCharcoal,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Start a countdown from Master and earn Devotion Points when you finish.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkMuted
-                        )
+                        Text("Timed Tease Challenges", style = MaterialTheme.typography.titleLarge, color = InkCharcoal, fontWeight = FontWeight.Bold)
+                        Text("Haptic countdown timers with optional proof submission for Master's bonus points.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     }
                 }
                 items(timedChallenges, key = { it.id }) { challenge ->
                     TimedChallengeCard(
                         challenge = challenge,
-                        onComplete = { onCompleteTimedChallenge(challenge) }
+                        hapticsEnabled = gateState.hapticsEnabled,
+                        onComplete = { proofUri, proofNote ->
+                            onCompleteTimedChallenge(challenge, proofUri, proofNote)
+                        }
                     )
                 }
             }
@@ -310,7 +312,10 @@ fun PlayStudioTab(
                         bratLevel = gateState.bratLevel,
                         safeConsequences = safeConsequences,
                         onSetBratLevel = onSetBratLevel,
-                        onConsequenceDrawn = onConsequenceDrawn
+                        onConsequenceDrawn = onConsequenceDrawn,
+                        onAddCustomConsequence = { title, detail ->
+                            onAddCustomPlayItem("CONSEQUENCE", title, detail, "Custom", 10)
+                        }
                     )
                 }
                 item {
@@ -318,6 +323,40 @@ fun PlayStudioTab(
                         devotionPoints = gateState.devotionPoints,
                         rewards = devotionRewards,
                         onRedeemReward = onRedeemReward
+                    )
+                }
+            }
+
+            PlaySection.SCENE_CARE -> {
+                item {
+                    InteractiveSceneAgreementCard(
+                        gateState = gateState,
+                        userProfile = userProfile,
+                        kinkChecklist = kinkChecklist,
+                        onSignSceneAgreement = onSignSceneAgreement
+                    )
+                }
+                item {
+                    SubDropCareReminderCard(
+                        gateState = gateState,
+                        onCompleteSubDropCheckIn = onCompleteSubDropCheckIn
+                    )
+                }
+                item {
+                    MeetUpSafetyTimerCard(
+                        gateState = gateState,
+                        onStartTimer = onStartSafetyTimer,
+                        onConfirmSafe = onConfirmSafetyTimerSafe
+                    )
+                }
+            }
+
+            PlaySection.INSIGHTS -> {
+                item {
+                    DevotionInsightsSection(
+                        devotionPoints = gateState.devotionPoints,
+                        moodLogs = moodLogs,
+                        completedTasksCount = timedChallenges.count { it.isCompleted }
                     )
                 }
             }
@@ -334,41 +373,19 @@ fun PlayStudioTab(
             }
         }
 
-        // Calm Aftercare quick launcher always accessible at bottom of Play Studio
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = VerifiedEmeraldContainer),
                 border = BorderStroke(1.dp, VerifiedEmerald.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
+                modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SelfImprovement,
-                            contentDescription = null,
-                            tint = VerifiedEmerald
-                        )
-                        Text(
-                            text = "Need to Wind Down?",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InkCharcoal,
-                            fontWeight = FontWeight.Bold
-                        )
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.SelfImprovement, contentDescription = null, tint = VerifiedEmerald)
+                        Text("Need to Wind Down?", style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.Bold)
                     }
-                    Text(
-                        text = "Open Guided Aftercare for slow breathing, grounding care, or a gentle alert to Master.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkMuted
-                    )
+                    Text("Open Guided Aftercare for calming haptic breathing, grounding care, or an instant alert to Master.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                     SanctuaryOutlinedButton(
                         text = "Open Guided Aftercare Mode",
                         icon = Icons.Filled.Favorite,
@@ -388,32 +405,27 @@ fun PlayStudioTab(
 private fun DareWheelCard(
     safeDares: List<DareWheelItem>,
     hardLimitCount: Int,
-    onCompleteDare: (String, Int) -> Unit
+    hapticsEnabled: Boolean,
+    onCompleteDare: (String, Int) -> Unit,
+    onAddCustomDare: (title: String, instructions: String, points: Int) -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val rotation = remember { Animatable(0f) }
     var isSpinning by remember { mutableStateOf(false) }
     var selectedDare by remember(safeDares) { mutableStateOf<DareWheelItem?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
 
     val sliceColors = listOf(
-        BloodRedPrimary,
-        CrimsonRose,
-        BloodRedDark,
-        Color(0xFFC2185B),
-        Color(0xFF9A1C24),
-        Color(0xFF7B1113),
-        Color(0xFFB71C1C),
-        Color(0xFF6B0F1A)
+        BloodRedPrimary, CrimsonRose, BloodRedDark, Color(0xFFC2185B),
+        Color(0xFF9A1C24), Color(0xFF7B1113), Color(0xFFB71C1C), Color(0xFF6B0F1A)
     )
 
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = SoftBlushSurface),
         border = BorderStroke(1.2.dp, BloodRedPrimary.copy(alpha = 0.35f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 600.dp)
-            .testTag("dare_wheel_card")
+        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("dare_wheel_card")
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -426,25 +438,16 @@ private fun DareWheelCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Consent-Safe Dare & Tease Wheel",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = InkCharcoal,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${safeDares.size} safe dares active • $hardLimitCount hard limit(s) excluded automatically",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkMuted
-                    )
+                    Text("Consent-Safe Dare & Tease Wheel", style = MaterialTheme.typography.titleLarge, color = InkCharcoal, fontWeight = FontWeight.Bold)
+                    Text("${safeDares.size} safe dares • $hardLimitCount hard limit(s) excluded", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                }
+                TextButton(onClick = { showAddDialog = true }, modifier = Modifier.testTag("add_custom_dare_button")) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add custom dare", tint = BloodRedPrimary)
+                    Text(" Custom", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
                 }
             }
 
-            // Pointer + Spinning Wheel Canvas
-            Box(
-                modifier = Modifier.size(196.dp),
-                contentAlignment = Alignment.Center
-            ) {
+            Box(modifier = Modifier.size(190.dp), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val count = safeDares.size.coerceAtLeast(1)
                     val sweep = 360f / count
@@ -463,19 +466,9 @@ private fun DareWheelCard(
                                 size = arcSize
                             )
                         }
-                        drawCircle(
-                            color = PureWhite,
-                            radius = 22.dp.toPx(),
-                            center = center
-                        )
-                        drawCircle(
-                            color = BloodRedPrimary,
-                            radius = 12.dp.toPx(),
-                            center = center
-                        )
+                        drawCircle(color = PureWhite, radius = 22.dp.toPx(), center = center)
+                        drawCircle(color = BloodRedPrimary, radius = 12.dp.toPx(), center = center)
                     }
-
-                    // Top pointer triangle
                     val pointerPath = Path().apply {
                         moveTo(center.x, 16.dp.toPx())
                         lineTo(center.x - 10.dp.toPx(), 0f)
@@ -494,13 +487,15 @@ private fun DareWheelCard(
                 onClick = {
                     if (isSpinning || safeDares.isEmpty()) return@SanctuaryPrimaryButton
                     isSpinning = true
+                    if (hapticsEnabled) DeviceEffectsHelper.triggerSubtlePulse(context, 45L, 90)
                     val pickedIndex = Random.nextInt(safeDares.size)
                     val extraSpins = 1080f + (pickedIndex * (360f / safeDares.size))
                     scope.launch {
                         rotation.animateTo(
                             targetValue = rotation.value + extraSpins,
-                            animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing)
+                            animationSpec = tween(durationMillis = 1150, easing = FastOutSlowInEasing)
                         )
+                        if (hapticsEnabled) DeviceEffectsHelper.triggerSubtlePulse(context, 70L, 140)
                         selectedDare = safeDares[pickedIndex]
                         isSpinning = false
                     }
@@ -514,34 +509,12 @@ private fun DareWheelCard(
                     border = BorderStroke(1.dp, BloodRedPrimary.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = dare.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = BloodRedPrimary,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "+${dare.pointsReward} pts",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = VerifiedEmerald,
-                                fontWeight = FontWeight.Bold
-                            )
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(dare.title, style = MaterialTheme.typography.titleMedium, color = BloodRedPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("+${dare.pointsReward} pts", style = MaterialTheme.typography.labelLarge, color = VerifiedEmerald, fontWeight = FontWeight.Bold)
                         }
-                        Text(
-                            text = dare.instructions,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkCharcoal
-                        )
+                        Text(dare.instructions, style = MaterialTheme.typography.bodyMedium, color = InkCharcoal)
                         SanctuaryOutlinedButton(
                             text = "I Did It! Claim +${dare.pointsReward} Devotion Points",
                             icon = Icons.Filled.CheckCircle,
@@ -557,39 +530,69 @@ private fun DareWheelCard(
             }
         }
     }
+
+    if (showAddDialog) {
+        var title by remember { mutableStateOf("") }
+        var instructions by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            containerColor = PureWhite,
+            title = { Text("Add Custom Dare to Wheel", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Dare Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text("Naughty Dare Instructions") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onAddCustomDare(title, instructions, 20)
+                        showAddDialog = false
+                    }
+                ) { Text("Add to Wheel", color = BloodRedPrimary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = InkMuted) } }
+        )
+    }
 }
 
 @Composable
 private fun TruthTeaseFantasyDeckCard(
-    onSaveToFantasies: (com.devekene.happyplace.data.local.PromptCardItem) -> Unit,
+    onSaveToFantasies: (PromptCardItem) -> Unit,
     onMessageMaster: () -> Unit
 ) {
-    var index by remember { mutableIntStateOf(0) }
-    val deck = PlayCatalog.promptDeck
+    var selectedIntensity by remember { mutableStateOf(PromptIntensity.NAUGHTY_AFTER_DARK) }
+    var index by remember(selectedIntensity) { mutableIntStateOf(0) }
+    val deck = remember(selectedIntensity) { PlayCatalog.promptsForIntensity(selectedIntensity) }
     val current = deck[index % deck.size]
 
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = PureWhite),
         border = BorderStroke(1.2.dp, HairlineOutline),
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 600.dp)
-            .testTag("prompt_deck_card")
+        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("prompt_deck_card")
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = BloodRedPrimary
-                ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Spicy Prompt Packs", style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.Bold)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(PromptIntensity.entries) { intensity ->
+                    FilterChip(
+                        selected = selectedIntensity == intensity,
+                        onClick = { selectedIntensity = intensity },
+                        label = { Text(intensity.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BloodRedPrimary,
+                            selectedLabelColor = PureWhite
+                        ),
+                        modifier = Modifier.testTag("prompt_pack_${intensity.name.lowercase()}")
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(10.dp), color = BloodRedPrimary) {
                     Text(
                         text = current.type.uppercase(),
                         style = MaterialTheme.typography.labelMedium,
@@ -598,30 +601,13 @@ private fun TruthTeaseFantasyDeckCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
-                Text(
-                    text = "Card ${(index % deck.size) + 1} of ${deck.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InkMuted
-                )
+                Text("Card ${(index % deck.size) + 1} of ${deck.size}", style = MaterialTheme.typography.labelSmall, color = InkMuted)
             }
 
-            Text(
-                text = current.prompt,
-                style = MaterialTheme.typography.titleMedium,
-                color = InkCharcoal,
-                fontWeight = FontWeight.SemiBold
-            )
+            Text(current.prompt, style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.SemiBold)
+            Text(current.followUp, style = MaterialTheme.typography.bodySmall, color = InkMuted)
 
-            Text(
-                text = current.followUp,
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SanctuaryOutlinedButton(
                     text = "Save Fantasy",
                     icon = Icons.Filled.BookmarkAdd,
@@ -638,16 +624,8 @@ private fun TruthTeaseFantasyDeckCard(
                 )
             }
 
-            TextButton(
-                onClick = onMessageMaster,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = null,
-                    tint = BloodRedPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
+            TextButton(onClick = onMessageMaster, modifier = Modifier.align(Alignment.End)) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = BloodRedPrimary, modifier = Modifier.size(16.dp))
                 Text(" Share answer with Master", color = BloodRedPrimary, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -657,27 +635,36 @@ private fun TruthTeaseFantasyDeckCard(
 @Composable
 private fun TimedChallengeCard(
     challenge: TimedChallengeEntity,
-    onComplete: () -> Unit
+    hapticsEnabled: Boolean,
+    onComplete: (proofUri: String?, proofNote: String?) -> Unit
 ) {
+    val context = LocalContext.current
     var remainingSec by remember(challenge.id) { mutableIntStateOf(challenge.durationSeconds) }
     var isRunning by remember(challenge.id) { mutableStateOf(false) }
+    var showProofDialog by remember { mutableStateOf(false) }
+    var proofUri by remember { mutableStateOf<Uri?>(null) }
+    var proofNote by remember { mutableStateOf("") }
+
+    val proofPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) proofUri = uri }
 
     LaunchedEffect(isRunning, remainingSec) {
         if (isRunning && remainingSec > 0) {
             delay(1000L)
             remainingSec -= 1
+            if (hapticsEnabled && remainingSec > 0 && remainingSec % 30 == 0) {
+                DeviceEffectsHelper.triggerSubtlePulse(context, 40L, 70)
+            }
             if (remainingSec == 0) {
                 isRunning = false
-                if (!challenge.isCompleted) {
-                    onComplete()
-                }
+                if (hapticsEnabled) DeviceEffectsHelper.triggerSubtlePulse(context, 120L, 180)
+                if (!challenge.isCompleted) onComplete(null, "Completed full countdown")
             }
         }
     }
 
-    val mins = remainingSec / 60
-    val secs = remainingSec % 60
-    val formatted = String.format("%02d:%02d", mins, secs)
+    val formatted = String.format("%02d:%02d", remainingSec / 60, remainingSec % 60)
 
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -688,99 +675,96 @@ private fun TimedChallengeCard(
             1.dp,
             if (challenge.isCompleted) VerifiedEmerald.copy(alpha = 0.45f) else HairlineOutline
         ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 600.dp)
+        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                     Icon(
                         imageVector = if (challenge.isCompleted) Icons.Filled.CheckCircle else Icons.Filled.Timer,
                         contentDescription = null,
                         tint = if (challenge.isCompleted) VerifiedEmerald else BloodRedPrimary
                     )
-                    Text(
-                        text = challenge.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = InkCharcoal,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        if (challenge.assignedByMaster) {
+                            Text("Assigned by Master", style = MaterialTheme.typography.labelSmall, color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                        }
+                        Text(challenge.title, style = MaterialTheme.typography.titleMedium, color = InkCharcoal, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = if (isRunning) BloodRedPrimary else SoftBlushElevated
-                ) {
-                    Text(
-                        text = formatted,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isRunning) PureWhite else BloodRedPrimary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                Surface(shape = CircleShape, color = if (isRunning) BloodRedPrimary else SoftBlushElevated) {
+                    Text(formatted, style = MaterialTheme.typography.labelLarge, color = if (isRunning) PureWhite else BloodRedPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
 
-            Text(
-                text = challenge.instructions,
-                style = MaterialTheme.typography.bodySmall,
-                color = InkMuted
-            )
+            Text(challenge.instructions, style = MaterialTheme.typography.bodySmall, color = InkMuted)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (challenge.proofApprovedByMaster) {
+                Text("Master approved your proof (+15 bonus pts awarded)", style = MaterialTheme.typography.labelSmall, color = VerifiedEmerald, fontWeight = FontWeight.Bold)
+            } else if (challenge.isCompleted && !challenge.proofNote.isNullOrBlank()) {
+                Text("Proof submitted: ${challenge.proofNote}", style = MaterialTheme.typography.labelSmall, color = InkMuted)
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SanctuaryOutlinedButton(
                     text = if (isRunning) "Pause" else "Start",
                     icon = if (isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     modifier = Modifier.weight(1f),
-                    onClick = { isRunning = !isRunning }
-                )
-                IconButton(
                     onClick = {
-                        isRunning = false
-                        remainingSec = challenge.durationSeconds
+                        isRunning = !isRunning
+                        if (isRunning && hapticsEnabled) DeviceEffectsHelper.triggerSubtlePulse(context, 40L, 80)
                     }
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Reset timer",
-                        tint = InkMuted
-                    )
+                )
+                IconButton(onClick = { isRunning = false; remainingSec = challenge.durationSeconds }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Reset timer", tint = InkMuted)
                 }
                 if (!challenge.isCompleted) {
                     SanctuaryPrimaryButton(
-                        text = "Done (+${challenge.pointsReward})",
+                        text = "Submit (+${challenge.pointsReward})",
                         testTag = "complete_challenge_${challenge.id}",
                         modifier = Modifier.weight(1f),
                         onClick = {
                             isRunning = false
-                            onComplete()
+                            showProofDialog = true
                         }
-                    )
-                } else {
-                    Text(
-                        text = "Completed",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = VerifiedEmerald,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp)
                     )
                 }
             }
         }
+    }
+
+    if (showProofDialog) {
+        AlertDialog(
+            onDismissRequest = { showProofDialog = false },
+            containerColor = PureWhite,
+            title = { Text("Submit Proof to Master", color = BloodRedPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Attach an optional blurred photo or short note as proof for Master's bonus points.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+                    OutlinedTextField(
+                        value = proofNote,
+                        onValueChange = { proofNote = it },
+                        label = { Text("Proof note for Master") },
+                        placeholder = { Text("e.g. Stayed completely still & focused for you") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    SanctuaryOutlinedButton(
+                        text = if (proofUri != null) "Photo Proof Attached" else "Attach Photo Proof (Optional)",
+                        icon = Icons.Filled.AddPhotoAlternate,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { proofPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onComplete(proofUri?.toString(), proofNote.ifBlank { "Completed for Master" })
+                        showProofDialog = false
+                    }
+                ) { Text("Complete & Submit", color = BloodRedPrimary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showProofDialog = false }) { Text("Cancel", color = InkMuted) } }
+        )
     }
 }

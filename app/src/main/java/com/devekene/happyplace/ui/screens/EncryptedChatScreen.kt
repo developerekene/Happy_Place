@@ -103,6 +103,7 @@ import java.util.Locale
 fun EncryptedChatScreen(
     threadTitle: String,
     isGroup: Boolean,
+    isMasterSender: Boolean = false,
     currentMood: String,
     safewordLevel: SafewordLevel,
     messages: List<DecryptedMessage>,
@@ -216,11 +217,19 @@ fun EncryptedChatScreen(
         }
     }
 
-    val quickPrompts = listOf(
-        "Checking in, Master",
-        "I completed my daily protocol",
-        "Feeling $currentMood right now"
-    )
+    val quickPrompts = if (isMasterSender) {
+        listOf(
+            "Good girl. Report your headspace.",
+            "Well done. Take a slow breath and kneel.",
+            "Show me tonight's outfit pick."
+        )
+    } else {
+        listOf(
+            "Checking in, Master",
+            "I completed my daily protocol",
+            "Feeling $currentMood right now"
+        )
+    }
 
     VelvetAtmosphericBackground(
         modifier = Modifier
@@ -263,7 +272,11 @@ fun EncryptedChatScreen(
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
-                                    text = if (isGroup) "Private chat" else "Mood: $currentMood",
+                                    text = when {
+                                        isMasterSender -> "Master Private Line"
+                                        isGroup -> "Private chat"
+                                        else -> "Mood: $currentMood"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = BloodRedPrimary
                                 )
@@ -292,12 +305,31 @@ fun EncryptedChatScreen(
                     .navigationBarsPadding()
                     .imePadding()
             ) {
-                // One-Tap Safeword Bar directly inside Master Chat
-                SafewordControlBar(
-                    currentLevel = safewordLevel,
-                    onSelectLevel = onSetSafeword,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
+                // One-Tap Safeword Bar for submissives; live safety status banner for Master
+                if (!isMasterSender) {
+                    SafewordControlBar(
+                        currentLevel = safewordLevel,
+                        onSelectLevel = onSetSafeword,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = SoftBlushSurface,
+                        border = BorderStroke(1.dp, HairlineOutline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Submissive Safety Status: ${safewordLevel.label} • Replying as Master",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BloodRedPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
 
                 if (!audioStatusNote.isNullOrBlank()) {
                     Text(
@@ -316,16 +348,17 @@ fun EncryptedChatScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(messages, key = { it.id }) { msg ->
+                        val isMine = if (isMasterSender) !msg.isFromMe else msg.isFromMe
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (msg.isFromMe) Arrangement.End else Arrangement.Start
+                            horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
-                                color = if (msg.isFromMe) BloodRedContainer else SoftBlushSurface,
+                                color = if (isMine) BloodRedContainer else SoftBlushSurface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (msg.isFromMe) BloodRedPrimary.copy(alpha = 0.4f) else HairlineOutline
+                                    if (isMine) BloodRedPrimary.copy(alpha = 0.4f) else HairlineOutline
                                 ),
                                 modifier = Modifier.widthIn(max = 310.dp)
                             ) {
@@ -333,7 +366,7 @@ fun EncryptedChatScreen(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (!msg.isFromMe) {
+                                    if (!isMine) {
                                         Text(
                                             text = msg.senderHandle,
                                             style = MaterialTheme.typography.labelMedium,
@@ -574,7 +607,7 @@ fun EncryptedChatScreen(
                         OutlinedTextField(
                             value = draft,
                             onValueChange = { draft = it },
-                            placeholder = { Text("Message Master…") },
+                            placeholder = { Text(if (isMasterSender) "Message submissive…" else "Message Master…") },
                             maxLines = 3,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = BloodRedPrimary,
@@ -623,7 +656,11 @@ fun EncryptedChatScreen(
             onDismissRequest = { pendingPhotoUri = null },
             containerColor = PureWhite,
             title = {
-                Text("Send Private Photo to Master", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (isMasterSender) "Send Private Photo to Submissive" else "Send Private Photo to Master",
+                    color = BloodRedPrimary,
+                    fontWeight = FontWeight.Bold
+                )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

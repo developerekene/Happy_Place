@@ -13,6 +13,9 @@ import com.devekene.happyplace.data.local.ChatMediaType
 import com.devekene.happyplace.data.local.HappyPlaceDatabase
 import com.devekene.happyplace.data.local.HappyPlaceRepository
 import com.devekene.happyplace.data.local.KinkConsentStatus
+import com.devekene.happyplace.data.local.KycReviewStatus
+import com.devekene.happyplace.data.local.MemberAccountStatus
+import com.devekene.happyplace.data.local.ObedienceRank
 import com.devekene.happyplace.data.local.PlayCatalog
 import com.devekene.happyplace.data.local.PreferencesManager
 import com.devekene.happyplace.data.local.ProfileVisibility
@@ -86,7 +89,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `agreement auto-downloads once and master chat requires KYC profile kinks protocols and fantasies`() = runBlocking {
+    fun `agreement auto-downloads once and master chat requires master-approved KYC profile kinks protocols and fantasies`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = HappyPlaceDatabase.getInstance(context)
         val prefs = PreferencesManager(context)
@@ -118,7 +121,15 @@ class ExampleRobolectricTest {
             }
             assertFalse(signedUp.masterReadiness.isReady)
 
+            // Submitting KYC puts it into PENDING until Master Super Admin approves
             store.dispatch(AppAction.CompleteKycVerification("Aria Vance", "Passport", "photo_id_uri"))
+            val pendingKyc = withTimeout(5000L) {
+                store.state.first { it.gateState.kycStatus == KycReviewStatus.PENDING.name }
+            }
+            assertFalse(pendingKyc.masterReadiness.kycCompleted)
+
+            // Master Super Admin approves the member's KYC
+            store.dispatch(AppAction.AdminApproveKyc("local_member"))
             withTimeout(5000L) { store.state.first { it.masterReadiness.kycCompleted } }
 
             store.dispatch(
@@ -191,7 +202,98 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `all 15 play sensual safety decoy and pin features work end to end`() = runBlocking {
+    fun `master super admin domdaddye can approve kyc suspend block assign tasks pick outfit and chat`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = HappyPlaceDatabase.getInstance(context)
+        val prefs = PreferencesManager(context)
+        val repo = HappyPlaceRepository(db, prefs, CryptoManager())
+        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = HappyPlaceReduxStore(repo, storeScope)
+        try {
+            repo.ensureSeedData()
+            repo.completeOnboarding()
+
+            // First register a submissive so local_member exists
+            store.dispatch(AppAction.SignUpWithEmail("velvet@sub.test", "pass1234"))
+            withTimeout(5000L) {
+                store.state.first { it.currentScreen == AppScreen.MAIN_TABS && it.userProfile?.email == "velvet@sub.test" }
+            }
+            store.dispatch(AppAction.Logout)
+            withTimeout(5000L) { store.state.first { it.currentScreen == AppScreen.LOGIN } }
+
+            // Login as Master Super Admin using domdaddye@gmail.com
+            store.dispatch(AppAction.LoginWithEmail(HappyPlaceRepository.MASTER_ADMIN_EMAIL, "masterpass"))
+            val masterState = withTimeout(5000L) {
+                store.state.first {
+                    it.currentScreen == AppScreen.MASTER_DASHBOARD &&
+                        it.gateState.isMasterAdmin &&
+                        it.managedMembers.size >= 3
+                }
+            }
+            assertTrue(masterState.gateState.isMasterAdmin)
+
+            // Approve a pending seeded member's KYC (sub_elena)
+            store.dispatch(AppAction.AdminApproveKyc("sub_elena"))
+            withTimeout(5000L) {
+                store.state.first { s ->
+                    s.managedMembers.first { it.memberId == "sub_elena" }.kycStatus == KycReviewStatus.APPROVED.name
+                }
+            }
+
+            // Assign a custom timed task & award devotion points to local_member
+            store.dispatch(
+                AppAction.AdminAssignTask(
+                    memberId = "local_member",
+                    title = "Evening Silk Pose",
+                    instructions = "Hold pose quietly for 3 minutes.",
+                    durationSeconds = 180,
+                    pointsReward = 45
+                )
+            )
+            withTimeout(5000L) {
+                store.state.first { s -> s.timedChallenges.any { it.title == "Evening Silk Pose" && it.assignedByMaster } }
+            }
+
+            // Pick tonight's outfit from the sensual vault
+            val firstMedia = withTimeout(5000L) {
+                store.state.first { it.vaultMedia.isNotEmpty() }.vaultMedia.first()
+            }
+            store.dispatch(AppAction.AdminPickOutfit(firstMedia.id))
+            withTimeout(5000L) {
+                store.state.first { s -> s.vaultMedia.first { it.id == firstMedia.id }.isMasterOutfitPick }
+            }
+
+            // Open two-way chat with Elena as Master
+            val elena = store.state.value.managedMembers.first { it.memberId == "sub_elena" }
+            store.dispatch(AppAction.AdminOpenMemberChat(elena))
+            val masterChat = withTimeout(5000L) {
+                store.state.first { it.currentScreen == AppScreen.ENCRYPTED_CHAT_THREAD }
+            }
+            assertTrue(masterChat.activeChatTarget?.isMasterSender == true)
+            store.dispatch(AppAction.CloseEncryptedChat)
+            withTimeout(5000L) { store.state.first { it.currentScreen == AppScreen.MASTER_DASHBOARD } }
+
+            // Block local_member and confirm blocked submissive cannot sign back in
+            store.dispatch(AppAction.AdminSetMemberStatus("local_member", MemberAccountStatus.BLOCKED))
+            withTimeout(5000L) {
+                store.state.first { it.gateState.localAccountStatus == MemberAccountStatus.BLOCKED.name }
+            }
+            store.dispatch(AppAction.Logout)
+            withTimeout(5000L) { store.state.first { it.currentScreen == AppScreen.LOGIN } }
+
+            store.dispatch(AppAction.LoginWithEmail("velvet@sub.test", "pass1234"))
+            val blockedAttempt = withTimeout(5000L) {
+                store.state.first { it.authUiState.errorMessage?.contains("blocked", ignoreCase = true) == true }
+            }
+            assertEquals(AppScreen.LOGIN, blockedAttempt.currentScreen)
+        } finally {
+            storeScope.cancel()
+            prefs.clearAll()
+        }
+    }
+
+    @Test
+    fun `play sensual custom dares scene agreement sub-drop care safety timer decoy and pin work end to end`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = HappyPlaceDatabase.getInstance(context)
         val prefs = PreferencesManager(context)
@@ -201,58 +303,96 @@ class ExampleRobolectricTest {
         try {
             repo.ensureSeedData()
 
-            // Wait for seeded Vault Media (4 sensual images), Kink Checklist, Timed Challenges, Rewards, Rituals
+            // Wait for seeded Vault Media (4 sensual images), Kink Checklist, Timed Challenges, Rewards, Rituals, Mood Logs
             val seeded = withTimeout(5000L) {
                 store.state.first {
                     it.vaultMedia.size >= 4 &&
                         it.kinkChecklist.size >= 10 &&
                         it.timedChallenges.size >= 4 &&
                         it.devotionRewards.size >= 5 &&
-                        it.ritualEvents.size >= 3
+                        it.ritualEvents.size >= 3 &&
+                        it.moodLogs.isNotEmpty()
                 }
             }
             assertTrue(seeded.vaultMedia.all { it.isBlurredByDefault })
 
-            // Hard-Limit filtering automatically excludes matching dares from Dare Wheel
+            // Custom Dare creation + Hard-Limit filtering
+            store.dispatch(
+                AppAction.AddCustomPlayItem(
+                    itemType = "DARE",
+                    title = "Silk Ribbon Blindfold",
+                    instructions = "Tie a soft ribbon and breathe slowly for 2 minutes.",
+                    linkedKinkName = "Silk & Soft Bondage",
+                    pointsReward = 35
+                )
+            )
+            val withCustom = withTimeout(5000L) {
+                store.state.first { s -> s.customPlayItems.any { it.title == "Silk Ribbon Blindfold" } }
+            }
+            assertTrue(PlayCatalog.filterSafeDares(withCustom.kinkChecklist, withCustom.customPlayItems).any { it.title == "Silk Ribbon Blindfold" })
+
             val bondageItem = seeded.kinkChecklist.first { it.name == "Silk & Soft Bondage" }
             store.dispatch(AppAction.UpdateKinkChecklistStatus(bondageItem.id, KinkConsentStatus.HARD_LIMIT))
-            val updatedChecklist = withTimeout(5000L) {
+            val updatedState = withTimeout(5000L) {
                 store.state.first { s ->
                     s.kinkChecklist.first { it.id == bondageItem.id }.status == KinkConsentStatus.HARD_LIMIT.name
-                }.kinkChecklist
+                }
             }
-            val filteredDares = PlayCatalog.filterSafeDares(updatedChecklist)
+            val filteredDares = PlayCatalog.filterSafeDares(updatedState.kinkChecklist, updatedState.customPlayItems)
             assertFalse(filteredDares.any { it.linkedKinkName == "Silk & Soft Bondage" })
 
-            // Headspace Mood, Brat Meter, Devotion Points & Reward Redemption
+            // Headspace Mood, Brat Meter, Devotion Points, Obedience Rank & Reward Redemption
             store.dispatch(AppAction.SetCurrentMood("Bratty"))
             store.dispatch(AppAction.SetBratLevel(80))
-            store.dispatch(AppAction.CompleteDareWheel("Test Dare", 25))
+            store.dispatch(AppAction.CompleteDareWheel("Test Dare", 120))
             val afterPoints = withTimeout(5000L) {
                 store.state.first {
                     it.gateState.currentMood == "Bratty" &&
                         it.gateState.bratLevel == 80 &&
-                        it.gateState.devotionPoints >= 70
+                        it.gateState.devotionPoints >= 150
                 }
             }
+            assertTrue(ObedienceRank.fromPoints(afterPoints.gateState.devotionPoints).ordinal >= ObedienceRank.DEVOTED.ordinal)
+
             val praiseReward = afterPoints.devotionRewards.first { it.id == "rew_praise" }
             store.dispatch(AppAction.RedeemDevotionReward(praiseReward))
             withTimeout(5000L) {
                 store.state.first { s -> s.devotionRewards.first { it.id == "rew_praise" }.isUnlocked }
             }
 
-            // Safeword RED immediately opens Guided Aftercare Mode
+            // Pre-Scene Agreement Card + Meet-Up Safety Timer
+            store.dispatch(AppAction.SignSceneAgreement("Slow pace tonight with warm tea after.", shareToMaster = false))
+            store.dispatch(AppAction.StartSafetyTimer(90, "Maya (555-0192)", "Downtown Loft"))
+            val safetyActive = withTimeout(5000L) {
+                store.state.first {
+                    it.gateState.sceneAgreementSignedAt > 0L &&
+                        it.gateState.safetyTimerEndAt > System.currentTimeMillis()
+                }
+            }
+            assertEquals("Maya (555-0192)", safetyActive.gateState.safetyTrustedContact)
+            store.dispatch(AppAction.ConfirmSafetyTimerSafe)
+            withTimeout(5000L) { store.state.first { it.gateState.safetyTimerEndAt == 0L } }
+
+            // Safeword RED immediately opens Guided Aftercare Mode & schedules 24h Sub-Drop Care
             store.dispatch(AppAction.SetSafewordLevel(SafewordLevel.RED))
             val afterRed = withTimeout(5000L) {
                 store.state.first {
                     it.currentScreen == AppScreen.AFTERCARE &&
-                        it.gateState.safewordLevel == SafewordLevel.RED.name
+                        it.gateState.safewordLevel == SafewordLevel.RED.name &&
+                        it.gateState.subDropReminderAt > System.currentTimeMillis()
                 }
             }
             assertEquals(AppScreen.AFTERCARE, afterRed.currentScreen)
 
-            // Discreet Mode, Quick-Hide Decoy, Auto-Lock Timer, and 4-Digit Privacy PIN
+            store.dispatch(AppAction.CompleteSubDropCheckIn("Hydrated, rested, and feeling warm."))
+            withTimeout(5000L) {
+                store.state.first { it.gateState.subDropReminderAt == 0L && it.gateState.subDropCareNote.contains("Hydrated") }
+            }
+
+            // Discreet Mode, Quick-Hide Decoy, Shake-to-Hide, Haptics, Auto-Lock Timer, and 4-Digit Privacy PIN
             store.dispatch(AppAction.UpdateDiscreetMode(true, "Wellness Log"))
+            store.dispatch(AppAction.SetShakeToHideEnabled(true))
+            store.dispatch(AppAction.SetHapticsEnabled(false))
             store.dispatch(AppAction.SetDecoyVisible(true))
             store.dispatch(AppAction.UpdateAutoLockMinutes(3))
             store.dispatch(AppAction.SetPrivacyPin("2468"))
@@ -261,6 +401,8 @@ class ExampleRobolectricTest {
                     it.isDecoyVisible &&
                         it.gateState.discreetModeEnabled &&
                         it.gateState.discreetCoverTitle == "Wellness Log" &&
+                        it.gateState.shakeToHideEnabled &&
+                        !it.gateState.hapticsEnabled &&
                         it.gateState.autoLockMinutes == 3 &&
                         it.gateState.pinEnabled
                 }

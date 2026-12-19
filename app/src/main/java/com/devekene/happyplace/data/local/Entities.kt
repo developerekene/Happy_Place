@@ -35,6 +35,34 @@ enum class SafewordLevel(val label: String, val summary: String) {
     RED("Red", "Stop everything immediately & begin aftercare")
 }
 
+enum class KycReviewStatus(val label: String) {
+    PENDING("Pending Review"),
+    APPROVED("Approved"),
+    REJECTED("Rejected")
+}
+
+enum class MemberAccountStatus(val label: String) {
+    ACTIVE("Active"),
+    SUSPENDED("Suspended"),
+    BLOCKED("Blocked")
+}
+
+enum class ObedienceRank(val title: String, val minPoints: Int, val nextPoints: Int) {
+    INITIATE("Initiate", 0, 75),
+    DEVOTED("Devoted", 75, 150),
+    TRUSTED("Trusted", 150, 250),
+    COLLARED("Collared", 250, 400);
+
+    companion object {
+        fun fromPoints(points: Int): ObedienceRank = when {
+            points >= COLLARED.minPoints -> COLLARED
+            points >= TRUSTED.minPoints -> TRUSTED
+            points >= DEVOTED.minPoints -> DEVOTED
+            else -> INITIATE
+        }
+    }
+}
+
 @Entity(tableName = "user_profile")
 data class UserProfileEntity(
     @PrimaryKey val uid: String = "local_member",
@@ -53,10 +81,33 @@ data class UserProfileEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "managed_members")
+data class ManagedMemberEntity(
+    @PrimaryKey val memberId: String,
+    val email: String,
+    val handle: String,
+    val displayName: String,
+    val city: String,
+    val roleFocus: String,
+    val kycStatus: String = KycReviewStatus.PENDING.name,
+    val kycFullName: String = "",
+    val kycIdType: String = "",
+    val kycPhotoUri: String = "",
+    val accountStatus: String = MemberAccountStatus.ACTIVE.name,
+    val currentMood: String = "Playful",
+    val safewordLevel: String = SafewordLevel.GREEN.name,
+    val devotionPoints: Int = 45,
+    val obedienceStreakDays: Int = 1,
+    val bratLevel: Int = 25,
+    val threadId: String,
+    val lastActiveLabel: String = "Active now",
+    val isLocalUser: Boolean = false
+)
+
 @Entity(tableName = "self_focus_entries")
 data class SelfFocusEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val category: String, // SelfFocusCategory.name
+    val category: String,
     val title: String,
     val reflectionNote: String,
     val focusLevel: String = "Exploring",
@@ -82,7 +133,10 @@ data class MasterDirectiveEntity(
     val guidance: String,
     val category: String,
     val isAcknowledged: Boolean = false,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val proofUri: String? = null,
+    val proofNote: String? = null,
+    val proofApprovedByMaster: Boolean = false
 )
 
 @Entity(tableName = "encrypted_messages")
@@ -134,9 +188,11 @@ data class VaultMediaEntity(
     val title: String,
     val caption: String,
     val category: String,
+    val folder: String = "Boudoir", // Boudoir, Outfits, Lingerie, For Master
     val imageUri: String? = null,
     val bundledResName: String? = null,
     val isBlurredByDefault: Boolean = true,
+    val isMasterOutfitPick: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -156,7 +212,11 @@ data class TimedChallengeEntity(
     val durationSeconds: Int,
     val pointsReward: Int,
     val isCompleted: Boolean = false,
-    val completedAt: Long = 0L
+    val completedAt: Long = 0L,
+    val proofUri: String? = null,
+    val proofNote: String? = null,
+    val proofApprovedByMaster: Boolean = false,
+    val assignedByMaster: Boolean = false
 )
 
 @Entity(tableName = "devotion_rewards")
@@ -178,4 +238,25 @@ data class RitualEventEntity(
     val category: String,
     val isCompleted: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "custom_play_items")
+data class CustomPlayItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val itemType: String, // "DARE" or "CONSEQUENCE"
+    val title: String,
+    val instructions: String,
+    val linkedKinkName: String = "Custom",
+    val pointsReward: Int = 20,
+    val createdByMaster: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "mood_logs")
+data class MoodLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val mood: String,
+    val devotionPointsSnapshot: Int,
+    val dayLabel: String,
+    val timestamp: Long = System.currentTimeMillis()
 )

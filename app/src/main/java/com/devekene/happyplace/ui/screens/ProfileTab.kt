@@ -31,7 +31,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -63,6 +66,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devekene.happyplace.data.local.AppGateState
+import com.devekene.happyplace.data.local.KycReviewStatus
+import com.devekene.happyplace.data.local.ObedienceRank
 import com.devekene.happyplace.data.local.ProfileVisibility
 import com.devekene.happyplace.data.local.UserProfileEntity
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
@@ -76,6 +81,8 @@ import com.devekene.happyplace.ui.theme.PureWhite
 import com.devekene.happyplace.ui.theme.SoftBlushSurface
 import com.devekene.happyplace.ui.theme.VerifiedEmerald
 import com.devekene.happyplace.ui.theme.VerifiedEmeraldContainer
+import com.devekene.happyplace.ui.theme.WarningAmber
+import com.devekene.happyplace.ui.theme.WarningAmberContainer
 
 private val DYNAMIC_ROLE_OPTIONS = listOf(
     "Service-Oriented Submissive",
@@ -194,6 +201,31 @@ fun ProfileTab(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = InkMuted
                                 )
+                                val rank = ObedienceRank.fromPoints(gateState.devotionPoints)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = BloodRedContainer,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Stars,
+                                            contentDescription = null,
+                                            tint = BloodRedPrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Rank: ${rank.title} • ${gateState.devotionPoints} pts",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BloodRedPrimary,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -224,16 +256,55 @@ fun ProfileTab(
                     }
                 }
 
-                // 2. Simple 18+ Identity Check (KYC) Card
+                // 2. Simple 18+ Identity Check (KYC) Card — Master-reviewed status
+                val kycReviewStatus: KycReviewStatus? = remember(
+                    gateState.kycStatus,
+                    gateState.identityVerified,
+                    gateState.idDocumentType
+                ) {
+                    when {
+                        gateState.identityVerified -> KycReviewStatus.APPROVED
+                        gateState.idDocumentType.isBlank() && gateState.kycStatus == KycReviewStatus.PENDING.name -> null
+                        else -> runCatching { KycReviewStatus.valueOf(gateState.kycStatus) }.getOrNull()
+                    }
+                }
+                val kycCardBg = when (kycReviewStatus) {
+                    KycReviewStatus.APPROVED -> VerifiedEmeraldContainer
+                    KycReviewStatus.PENDING -> WarningAmberContainer
+                    KycReviewStatus.REJECTED, null -> BloodRedContainer
+                }
+                val kycAccent = when (kycReviewStatus) {
+                    KycReviewStatus.APPROVED -> VerifiedEmerald
+                    KycReviewStatus.PENDING -> WarningAmber
+                    KycReviewStatus.REJECTED, null -> BloodRedPrimary
+                }
+                val kycIcon = when (kycReviewStatus) {
+                    KycReviewStatus.APPROVED -> Icons.Filled.CheckCircle
+                    KycReviewStatus.PENDING -> Icons.Filled.HourglassTop
+                    KycReviewStatus.REJECTED -> Icons.Filled.ReportProblem
+                    null -> Icons.Filled.Badge
+                }
+                val kycHeading = when (kycReviewStatus) {
+                    KycReviewStatus.APPROVED -> "18+ Identity Approved by Master"
+                    KycReviewStatus.PENDING -> "18+ Identity Waiting for Master"
+                    KycReviewStatus.REJECTED -> "18+ Identity Needs Resubmission"
+                    null -> "18+ Identity Check (KYC)"
+                }
+                val kycBody = when (kycReviewStatus) {
+                    KycReviewStatus.APPROVED ->
+                        "Master approved your age and identity (${gateState.idDocumentType.ifBlank { "Photo ID" }}). Direct chat is unlocked once your profile is complete."
+                    KycReviewStatus.PENDING ->
+                        "Your ${gateState.idDocumentType.ifBlank { "Photo ID" }} is submitted and waiting for Master's personal review."
+                    KycReviewStatus.REJECTED ->
+                        "Master requested a clearer ID photo before unlocking direct chat. Please resubmit below."
+                    null ->
+                        "Upload a photo ID once to confirm you are 18+. Master personally approves every member before direct chat unlocks."
+                }
+
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (gateState.identityVerified) VerifiedEmeraldContainer else BloodRedContainer
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        if (gateState.identityVerified) VerifiedEmerald.copy(alpha = 0.4f) else BloodRedPrimary.copy(alpha = 0.35f)
-                    ),
+                    colors = CardDefaults.cardColors(containerColor = kycCardBg),
+                    border = BorderStroke(1.dp, kycAccent.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("profile_kyc_card")
@@ -247,33 +318,25 @@ fun ProfileTab(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = if (gateState.identityVerified) Icons.Filled.CheckCircle else Icons.Filled.Badge,
+                                imageVector = kycIcon,
                                 contentDescription = null,
-                                tint = if (gateState.identityVerified) VerifiedEmerald else BloodRedPrimary
+                                tint = kycAccent
                             )
                             Text(
-                                text = if (gateState.identityVerified) {
-                                    "18+ Identity Verified"
-                                } else {
-                                    "18+ Identity Check (KYC)"
-                                },
+                                text = kycHeading,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (gateState.identityVerified) VerifiedEmerald else BloodRedPrimary,
+                                color = kycAccent,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Text(
-                            text = if (gateState.identityVerified) {
-                                "Your age and identity (${gateState.idDocumentType.ifBlank { "Photo ID" }}) have been confirmed."
-                            } else {
-                                "Upload a photo ID once to confirm you are 18+ and unlock direct conversations with Master."
-                            },
+                            text = kycBody,
                             style = MaterialTheme.typography.bodySmall,
                             color = InkCharcoal
                         )
-                        if (!gateState.identityVerified) {
+                        if (kycReviewStatus == null || kycReviewStatus == KycReviewStatus.REJECTED) {
                             SanctuaryPrimaryButton(
-                                text = "Verify My Identity (18+)",
+                                text = if (kycReviewStatus == KycReviewStatus.REJECTED) "Resubmit Photo ID (18+)" else "Verify My Identity (18+)",
                                 icon = Icons.Filled.Badge,
                                 testTag = "profile_kyc_button",
                                 onClick = { showKycDialog = true }
@@ -559,7 +622,7 @@ private fun KycVerificationDialog(
                 },
                 modifier = Modifier.testTag("profile_kyc_submit_button")
             ) {
-                Text("Verify Now", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
+                Text("Submit to Master", color = BloodRedPrimary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

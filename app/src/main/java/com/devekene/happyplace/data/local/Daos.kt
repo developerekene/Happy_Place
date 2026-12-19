@@ -32,6 +32,45 @@ interface UserProfileDao {
 }
 
 @Dao
+interface ManagedMemberDao {
+    @Query("SELECT * FROM managed_members ORDER BY isLocalUser DESC, kycStatus ASC, devotionPoints DESC")
+    fun observeMembers(): Flow<List<ManagedMemberEntity>>
+
+    @Query("SELECT * FROM managed_members WHERE memberId = :memberId LIMIT 1")
+    suspend fun getById(memberId: String): ManagedMemberEntity?
+
+    @Query("SELECT * FROM managed_members WHERE isLocalUser = 1 LIMIT 1")
+    suspend fun getLocalMember(): ManagedMemberEntity?
+
+    @Query("SELECT COUNT(*) FROM managed_members")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(members: List<ManagedMemberEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(member: ManagedMemberEntity)
+
+    @Query("UPDATE managed_members SET kycStatus = :status WHERE memberId = :memberId")
+    suspend fun updateKycStatus(memberId: String, status: String)
+
+    @Query("UPDATE managed_members SET accountStatus = :status WHERE memberId = :memberId")
+    suspend fun updateAccountStatus(memberId: String, status: String)
+
+    @Query("UPDATE managed_members SET devotionPoints = :points WHERE memberId = :memberId")
+    suspend fun updateDevotionPoints(memberId: String, points: Int)
+
+    @Query("UPDATE managed_members SET currentMood = :mood WHERE isLocalUser = 1")
+    suspend fun updateLocalMood(mood: String)
+
+    @Query("UPDATE managed_members SET safewordLevel = :level WHERE isLocalUser = 1")
+    suspend fun updateLocalSafeword(level: String)
+
+    @Query("UPDATE managed_members SET bratLevel = :brat WHERE isLocalUser = 1")
+    suspend fun updateLocalBrat(brat: Int)
+}
+
+@Dao
 interface SelfFocusDao {
     @Query("SELECT * FROM self_focus_entries ORDER BY isCompleted ASC, createdAt DESC")
     fun observeEntries(): Flow<List<SelfFocusEntryEntity>>
@@ -75,8 +114,17 @@ interface MasterDirectiveDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(directives: List<MasterDirectiveEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(directive: MasterDirectiveEntity)
+
     @Query("UPDATE master_directives SET isCompleted = :completed, isAcknowledged = 1 WHERE id = :id")
     suspend fun setCompleted(id: String, completed: Boolean)
+
+    @Query("UPDATE master_directives SET proofUri = :proofUri, proofNote = :proofNote, isCompleted = 1, isAcknowledged = 1 WHERE id = :id")
+    suspend fun submitProof(id: String, proofUri: String?, proofNote: String?)
+
+    @Query("UPDATE master_directives SET proofApprovedByMaster = 1 WHERE id = :id")
+    suspend fun approveProof(id: String)
 }
 
 @Dao
@@ -132,7 +180,7 @@ interface AppNotificationDao {
 
 @Dao
 interface VaultMediaDao {
-    @Query("SELECT * FROM vault_media ORDER BY createdAt DESC")
+    @Query("SELECT * FROM vault_media ORDER BY isMasterOutfitPick DESC, createdAt DESC")
     fun observeVaultMedia(): Flow<List<VaultMediaEntity>>
 
     @Query("SELECT COUNT(*) FROM vault_media")
@@ -143,6 +191,12 @@ interface VaultMediaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: VaultMediaEntity)
+
+    @Query("UPDATE vault_media SET isMasterOutfitPick = 0")
+    suspend fun clearMasterOutfitPicks()
+
+    @Query("UPDATE vault_media SET isMasterOutfitPick = 1 WHERE id = :id")
+    suspend fun setMasterOutfitPick(id: Long)
 
     @Query("DELETE FROM vault_media WHERE id = :id")
     suspend fun deleteById(id: Long)
@@ -168,7 +222,7 @@ interface KinkChecklistDao {
 
 @Dao
 interface TimedChallengeDao {
-    @Query("SELECT * FROM timed_challenges ORDER BY isCompleted ASC, durationSeconds ASC")
+    @Query("SELECT * FROM timed_challenges ORDER BY assignedByMaster DESC, isCompleted ASC, durationSeconds ASC")
     fun observeChallenges(): Flow<List<TimedChallengeEntity>>
 
     @Query("SELECT COUNT(*) FROM timed_challenges")
@@ -177,8 +231,14 @@ interface TimedChallengeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<TimedChallengeEntity>)
 
-    @Query("UPDATE timed_challenges SET isCompleted = :completed, completedAt = :completedAt WHERE id = :id")
-    suspend fun markCompleted(id: String, completed: Boolean, completedAt: Long)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: TimedChallengeEntity)
+
+    @Query("UPDATE timed_challenges SET isCompleted = :completed, completedAt = :completedAt, proofUri = :proofUri, proofNote = :proofNote WHERE id = :id")
+    suspend fun markCompleted(id: String, completed: Boolean, completedAt: Long, proofUri: String? = null, proofNote: String? = null)
+
+    @Query("UPDATE timed_challenges SET proofApprovedByMaster = 1 WHERE id = :id")
+    suspend fun approveProof(id: String)
 }
 
 @Dao
@@ -215,4 +275,31 @@ interface RitualEventDao {
 
     @Query("DELETE FROM ritual_events WHERE id = :id")
     suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface CustomPlayItemDao {
+    @Query("SELECT * FROM custom_play_items ORDER BY createdAt DESC")
+    fun observeItems(): Flow<List<CustomPlayItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: CustomPlayItemEntity)
+
+    @Query("DELETE FROM custom_play_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}
+
+@Dao
+interface MoodLogDao {
+    @Query("SELECT * FROM mood_logs ORDER BY timestamp ASC")
+    fun observeLogs(): Flow<List<MoodLogEntity>>
+
+    @Query("SELECT COUNT(*) FROM mood_logs")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(logs: List<MoodLogEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(log: MoodLogEntity)
 }

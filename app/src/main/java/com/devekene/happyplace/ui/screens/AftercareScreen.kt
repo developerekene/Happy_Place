@@ -53,10 +53,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.devekene.happyplace.security.DeviceEffectsHelper
 import com.devekene.happyplace.ui.components.SanctuaryOutlinedButton
 import com.devekene.happyplace.ui.components.SanctuaryPrimaryButton
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
@@ -72,11 +74,13 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AftercareScreen(
+    hapticsEnabled: Boolean = true,
     onSignalMaster: () -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
     val checklistItems = remember {
         listOf(
             "Drink a slow glass of cool water",
@@ -91,10 +95,13 @@ fun AftercareScreen(
     val breathPhases = remember { listOf("Breathe In Slowly", "Hold Gently", "Exhale Softly") }
     var phaseIndex by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hapticsEnabled) {
         while (true) {
             delay(4000L)
             phaseIndex = (phaseIndex + 1) % breathPhases.size
+            if (hapticsEnabled) {
+                DeviceEffectsHelper.triggerSubtlePulse(context, durationMs = 38L, amplitude = 55)
+            }
         }
     }
 

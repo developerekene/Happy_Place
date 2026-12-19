@@ -8,6 +8,7 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [
         UserProfileEntity::class,
+        ManagedMemberEntity::class,
         SelfFocusEntryEntity::class,
         AnonymousSubProgressEntity::class,
         MasterDirectiveEntity::class,
@@ -18,13 +19,16 @@ import androidx.room.RoomDatabase
         KinkChecklistEntity::class,
         TimedChallengeEntity::class,
         DevotionRewardEntity::class,
-        RitualEventEntity::class
+        RitualEventEntity::class,
+        CustomPlayItemEntity::class,
+        MoodLogEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class HappyPlaceDatabase : RoomDatabase() {
     abstract fun userProfileDao(): UserProfileDao
+    abstract fun managedMemberDao(): ManagedMemberDao
     abstract fun selfFocusDao(): SelfFocusDao
     abstract fun anonymousSubProgressDao(): AnonymousSubProgressDao
     abstract fun masterDirectiveDao(): MasterDirectiveDao
@@ -36,6 +40,8 @@ abstract class HappyPlaceDatabase : RoomDatabase() {
     abstract fun timedChallengeDao(): TimedChallengeDao
     abstract fun devotionRewardDao(): DevotionRewardDao
     abstract fun ritualEventDao(): RitualEventDao
+    abstract fun customPlayItemDao(): CustomPlayItemDao
+    abstract fun moodLogDao(): MoodLogDao
 
     companion object {
         @Volatile

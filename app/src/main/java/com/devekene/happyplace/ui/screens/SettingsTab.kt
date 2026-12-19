@@ -79,6 +79,9 @@ fun SettingsTab(
         locationConsent: Boolean?
     ) -> Unit,
     onUpdateDiscreetMode: (enabled: Boolean, coverTitle: String?) -> Unit,
+    onToggleLauncherIconDisguise: (Boolean) -> Unit,
+    onSetShakeToHide: (Boolean) -> Unit,
+    onSetHaptics: (Boolean) -> Unit,
     onTriggerQuickHide: () -> Unit,
     onUpdateAutoLockMinutes: (Int) -> Unit,
     onSetPrivacyPin: (String?) -> Unit,
@@ -181,6 +184,30 @@ fun SettingsTab(
                                 )
                             }
                         }
+
+                        SettingToggleRow(
+                            title = "Disguise Home-Screen App Icon",
+                            subtitle = "Switch your launcher icon and name to 'Daily Notes'",
+                            checked = gateState.launcherDisguised,
+                            onCheckedChange = onToggleLauncherIconDisguise,
+                            tag = "settings_launcher_disguise_switch"
+                        )
+
+                        SettingToggleRow(
+                            title = "Shake or Flip Phone to Hide",
+                            subtitle = "Shake or place phone face-down to jump straight to '${gateState.discreetCoverTitle}'",
+                            checked = gateState.shakeToHideEnabled,
+                            onCheckedChange = onSetShakeToHide,
+                            tag = "settings_shake_hide_switch"
+                        )
+
+                        SettingToggleRow(
+                            title = "Sensual Timer & Breathing Haptics",
+                            subtitle = "Subtle vibration cues during tease timers and guided aftercare",
+                            checked = gateState.hapticsEnabled,
+                            onCheckedChange = onSetHaptics,
+                            tag = "settings_haptics_switch"
+                        )
 
                         SanctuaryOutlinedButton(
                             text = "Test Quick-Hide Decoy Screen",

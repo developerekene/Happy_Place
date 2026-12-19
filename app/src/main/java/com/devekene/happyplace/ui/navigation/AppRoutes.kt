@@ -9,7 +9,8 @@ enum class AppScreen {
     FORGOT_PASSWORD,
     MAIN_TABS,
     ENCRYPTED_CHAT_THREAD,
-    AFTERCARE
+    AFTERCARE,
+    MASTER_DASHBOARD
 }
 
 enum class MainTab(val route: String, val label: String) {
