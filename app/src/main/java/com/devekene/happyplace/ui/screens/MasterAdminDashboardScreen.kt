@@ -58,7 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.devekene.happyplace.data.local.HappyPlaceRepository
+import com.devekene.happyplace.security.GoogleAuthHelper
 import com.devekene.happyplace.data.local.KycReviewStatus
 import com.devekene.happyplace.data.local.ManagedMemberEntity
 import com.devekene.happyplace.data.local.MasterDirectiveEntity
@@ -172,7 +172,7 @@ fun MasterAdminDashboardScreen(
                                 )
                             }
                             Text(
-                                text = HappyPlaceRepository.MASTER_ADMIN_EMAIL,
+                                text = GoogleAuthHelper.MASTER_ADMIN_EMAIL,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BloodRedPrimary,
                                 fontWeight = FontWeight.SemiBold

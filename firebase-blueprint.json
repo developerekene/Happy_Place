@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user profile, 18+ KYC review state, devotion points, headspace mood, safeword, account status, and safety metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "description": "Google account email address." },
+        "handle": { "type": "string", "description": "Private handle chosen by member." },
+        "displayName": { "type": "string", "description": "Display name shown to Master." },
+        "bio": { "type": "string", "description": "About me summary." },
+        "interestsCsv": { "type": "string", "description": "Comma-separated interest tags." },
+        "boundariesNote": { "type": "string", "description": "Hard limits and aftercare needs." },
+        "city": { "type": "string", "description": "Member city or area." },
+        "roleFocus": { "type": "string", "description": "Submissive style focus." },
+        "visibilityMode": { "type": "string", "enum": ["PRIVATE", "VERIFIED_CIRCLE", "LOCAL_DISCOVERY"] },
+        "kycStatus": { "type": "string", "enum": ["NONE", "PENDING", "APPROVED", "REJECTED"] },
+        "identityVerified": { "type": "boolean", "description": "True only after Master approves 18+ KYC." },
+        "kycFullName": { "type": "string", "description": "Legal name submitted with KYC." },
+        "kycIdType": { "type": "string", "description": "ID document type submitted with KYC." },
+        "kycPhotoUri": { "type": "string", "description": "Reference URI for submitted KYC ID photo." },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "BLOCKED"] },
+        "devotionPoints": { "type": "integer", "description": "Accumulated devotion points determining Obedience Rank." },
+        "bratLevel": { "type": "integer", "description": "Playful brat meter 0-100." },
+        "currentMood": { "type": "string", "description": "Current headspace mood." },
+        "safewordLevel": { "type": "string", "enum": ["GREEN", "YELLOW", "RED"] },
+        "agreementSigned": { "type": "boolean", "description": "Whether 18+ disclosure agreement was signed." },
+        "agreementInitials": { "type": "string", "description": "Initials used on agreement." },
+        "agreementSignedAt": { "type": "integer", "description": "Epoch millis when agreement was signed." },
+        "sceneAgreementSignedAt": { "type": "integer", "description": "Epoch millis of last pre-scene agreement." },
+        "sceneAgreementNotes": { "type": "string", "description": "Custom notes on pre-scene agreement." },
+        "subDropReminderAt": { "type": "integer", "description": "Epoch millis for scheduled 24h sub-drop check-in." },
+        "subDropCareNote": { "type": "string", "description": "Most recent sub-drop check-in note." },
+        "safetyTimerEndAt": { "type": "integer", "description": "Epoch millis when meet-up safety timer expires." },
+        "safetyTrustedContact": { "type": "string", "description": "Trusted friend name or phone for meet-up check-in." },
+        "safetyLocationNote": { "type": "string", "description": "Optional location note for meet-up safety timer." },
+        "lastActiveLabel": { "type": "string", "description": "Human-readable recent activity label." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["uid", "email", "handle", "displayName", "visibilityMode", "kycStatus", "identityVerified", "accountStatus", "devotionPoints", "bratLevel", "currentMood", "safewordLevel", "createdAt", "updatedAt"]
+    },
+    "SelfFocusEntry": {
+      "title": "SelfFocusEntry",
+      "description": "Personal kink, protocol, sexual fantasy, want, or growth entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["KINK", "PROTOCOL", "FANTASY", "WANT", "DEVELOPMENT"] },
+        "title": { "type": "string" },
+        "reflectionNote": { "type": "string" },
+        "focusLevel": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "title", "reflectionNote", "focusLevel", "completed", "createdAt", "updatedAt"]
+    },
+    "MasterDirective": {
+      "title": "MasterDirective",
+      "description": "Daily protocol directive assigned by Master with optional submissive proof and Master approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "instructions": { "type": "string" },
+        "cadence": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "proofUri": { "type": "string" },
+        "proofNote": { "type": "string" },
+        "proofApprovedByMaster": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "instructions", "cadence", "completed", "proofApprovedByMaster", "createdAt", "updatedAt"]
+    },
+    "KinkChecklistItem": {
+      "title": "KinkChecklistItem",
+      "description": "Interactive Yes / Maybe / Hard-Limit consent item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["YES", "MAYBE", "HARD_LIMIT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "status", "createdAt", "updatedAt"]
+    },
+    "TimedChallenge": {
+      "title": "TimedChallenge",
+      "description": "Timed tease or Master-assigned obedience challenge with proof and approval.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "instructions": { "type": "string" },
+        "durationSeconds": { "type": "integer" },
+        "pointsReward": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "assignedByMaster": { "type": "boolean" },
+        "proofUri": { "type": "string" },
+        "proofNote": { "type": "string" },
+        "proofApprovedByMaster": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "instructions", "durationSeconds", "pointsReward", "completed", "assignedByMaster", "proofApprovedByMaster", "createdAt", "updatedAt"]
+    },
+    "VaultMediaItem": {
+      "title": "VaultMediaItem",
+      "description": "Private sensual vault image metadata, folder categorization, and Master's Outfit Pick flag.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "caption": { "type": "string" },
+        "folder": { "type": "string" },
+        "drawableKey": { "type": "string" },
+        "mediaUri": { "type": "string" },
+        "blurredByDefault": { "type": "boolean" },
+        "masterOutfitPick": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "caption", "folder", "blurredByDefault", "masterOutfitPick", "createdAt", "updatedAt"]
+    },
+    "DevotionReward": {
+      "title": "DevotionReward",
+      "description": "Redeemable reward unlocked with devotion points.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "pointsCost": { "type": "integer" },
+        "unlocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "description", "pointsCost", "unlocked", "createdAt", "updatedAt"]
+    },
+    "RitualEvent": {
+      "title": "RitualEvent",
+      "description": "Scheduled weekly ritual or check-in.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "dayLabel": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "category": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "dayLabel", "timeLabel", "category", "completed", "createdAt", "updatedAt"]
+    },
+    "CustomPlayItem": {
+      "title": "CustomPlayItem",
+      "description": "Custom dare or brat consequence created by the member or Master.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["DARE", "CONSEQUENCE"] },
+        "title": { "type": "string" },
+        "instructions": { "type": "string" },
+        "linkedKinkName": { "type": "string" },
+        "pointsReward": { "type": "integer" },
+        "createdByMaster": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "title", "instructions", "linkedKinkName", "pointsReward", "createdByMaster", "createdAt", "updatedAt"]
+    },
+    "MemoryTag": {
+      "title": "MemoryTag",
+      "description": "Private memory note with optional place and mood tag.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "note": { "type": "string" },
+        "placeLabel": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "moodTag": { "type": "string" },
+        "privacyLevel": { "type": "string" },
+        "photoUri": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "note", "placeLabel", "moodTag", "privacyLevel", "createdAt", "updatedAt"]
+    },
+    "MoodLog": {
+      "title": "MoodLog",
+      "description": "Daily headspace mood and devotion snapshot for 7-day insights.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "dayLabel": { "type": "string" },
+        "mood": { "type": "string" },
+        "devotionScore": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dayLabel", "mood", "devotionScore", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Private in-app notification for a member.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "category", "read", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Private 1-on-1 Master-Submissive thread metadata.",
+      "type": "object",
+      "properties": {
+        "memberUid": { "type": "string" },
+        "memberDisplayName": { "type": "string" },
+        "title": { "type": "string" },
+        "lastPreview": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUid", "memberDisplayName", "title", "lastPreview", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside a private Master-Submissive thread.",
+      "type": "object",
+      "properties": {
+        "memberUid": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderHandle": { "type": "string" },
+        "fromMaster": { "type": "boolean" },
+        "text": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["TEXT", "VOICE", "PHOTO"] },
+        "mediaUri": { "type": "string" },
+        "audioDurationSec": { "type": "integer" },
+        "viewOnce": { "type": "boolean" },
+        "viewed": { "type": "boolean" },
+        "watermarkText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUid", "senderUid", "senderHandle", "fromMaster", "text", "mediaType", "audioDurationSec", "viewOnce", "viewed", "createdAt", "updatedAt"]
+    },
+    "AnonymousProgress": {
+      "title": "AnonymousProgress",
+      "description": "Privacy-safe anonymous milestone shared across members with zero PII.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "anonymous": { "type": "boolean" },
+        "codename": { "type": "string" },
+        "milestoneTitle": { "type": "string" },
+        "streakDays": { "type": "integer" },
+        "completionPercent": { "type": "integer" },
+        "focusTag": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "anonymous", "codename", "milestoneTitle", "streakDays", "completionPercent", "focusTag", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Member profile, KYC state, devotion points, safeword, and account status."
+    },
+    "/users/{userId}/selfFocus/{entryId}": {
+      "schema": { "$ref": "#/entities/SelfFocusEntry" },
+      "description": "Member's private kinks, protocols, sexual fantasies, wants, and personal growth entries."
+    },
+    "/users/{userId}/directives/{directiveId}": {
+      "schema": { "$ref": "#/entities/MasterDirective" },
+      "description": "Master-assigned directives and proof submissions."
+    },
+    "/users/{userId}/kinkChecklist/{itemId}": {
+      "schema": { "$ref": "#/entities/KinkChecklistItem" },
+      "description": "Member's Yes / Maybe / Hard-Limit checklist."
+    },
+    "/users/{userId}/timedChallenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/TimedChallenge" },
+      "description": "Timed tease challenges, Master-assigned tasks, and submitted proofs."
+    },
+    "/users/{userId}/vaultMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/VaultMediaItem" },
+      "description": "Private sensual vault items and Master's Outfit Pick."
+    },
+    "/users/{userId}/devotionRewards/{rewardId}": {
+      "schema": { "$ref": "#/entities/DevotionReward" },
+      "description": "Member's devotion rewards catalog and unlock status."
+    },
+    "/users/{userId}/rituals/{ritualId}": {
+      "schema": { "$ref": "#/entities/RitualEvent" },
+      "description": "Scheduled weekly rituals."
+    },
+    "/users/{userId}/customPlayItems/{itemId}": {
+      "schema": { "$ref": "#/entities/CustomPlayItem" },
+      "description": "Custom dares and consequences."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryTag" },
+      "description": "Private memories."
+    },
+    "/users/{userId}/moodLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MoodLog" },
+      "description": "Weekly headspace mood and devotion logs."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Member's private alerts."
+    },
+    "/chatThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Private 1-on-1 Master-Submissive chat threads."
+    },
+    "/chatThreads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Two-way private Master-Submissive chat messages."
+    },
+    "/anonymousProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/AnonymousProgress" },
+      "description": "Anonymous submissive progress milestones with zero personal details."
+    }
+  }
+}

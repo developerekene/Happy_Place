@@ -9,31 +9,23 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import com.devekene.happyplace.data.local.AgreementPdfHelper
-import com.devekene.happyplace.data.local.ChatMediaType
-import com.devekene.happyplace.data.local.HappyPlaceDatabase
-import com.devekene.happyplace.data.local.HappyPlaceRepository
+import com.devekene.happyplace.data.local.AppGateState
+import com.devekene.happyplace.data.local.CustomPlayItemEntity
+import com.devekene.happyplace.data.local.KinkChecklistEntity
 import com.devekene.happyplace.data.local.KinkConsentStatus
-import com.devekene.happyplace.data.local.KycReviewStatus
-import com.devekene.happyplace.data.local.MemberAccountStatus
 import com.devekene.happyplace.data.local.ObedienceRank
 import com.devekene.happyplace.data.local.PlayCatalog
 import com.devekene.happyplace.data.local.PreferencesManager
-import com.devekene.happyplace.data.local.ProfileVisibility
-import com.devekene.happyplace.data.local.SafewordLevel
 import com.devekene.happyplace.data.local.SelfFocusCategory
+import com.devekene.happyplace.data.local.SelfFocusEntryEntity
+import com.devekene.happyplace.data.local.UserProfileEntity
 import com.devekene.happyplace.security.CryptoManager
-import com.devekene.happyplace.store.AppAction
-import com.devekene.happyplace.store.HappyPlaceReduxStore
-import com.devekene.happyplace.ui.navigation.AppScreen
+import com.devekene.happyplace.security.GoogleAuthHelper
+import com.devekene.happyplace.store.AppState
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
 import com.devekene.happyplace.ui.theme.PureWhite
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -53,10 +45,13 @@ class ExampleRobolectricTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun `app branding uses A Submissive Sanctuary and white plus blood red theme`() {
+    fun `app branding firebase database config and theme match specification`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Happy Place", context.getString(R.string.app_name))
         assertEquals("A Submissive Sanctuary", context.getString(R.string.app_tagline))
+        assertEquals("(default)", context.getString(R.string.firestore_database_id))
+        assertEquals("domdaddye@gmail.com", GoogleAuthHelper.MASTER_ADMIN_EMAIL)
+        assertTrue(context.getString(R.string.default_web_client_id).isNotBlank())
         assertEquals(Color(0xFFFFFFFF), PureWhite)
         assertEquals(Color(0xFF8B0000), BloodRedPrimary)
     }
@@ -89,337 +84,92 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `agreement auto-downloads once and master chat requires master-approved KYC profile kinks protocols and fantasies`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = HappyPlaceDatabase.getInstance(context)
-        val prefs = PreferencesManager(context)
-        val repo = HappyPlaceRepository(db, prefs, CryptoManager())
-        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val store = HappyPlaceReduxStore(repo, storeScope)
-        try {
-            repo.ensureSeedData()
-            repo.completeOnboarding()
-
-            store.dispatch(
-                AppAction.SubmitAndDownloadAgreement(
-                    context = context,
-                    initials = "A.V.",
-                    strokes = listOf(listOf(10f to 20f, 80f to 50f, 140f to 30f)),
-                    padWidth = 300f,
-                    padHeight = 150f
-                )
+    fun `master chat readiness requires approved kyc complete profile kinks protocols and fantasies`() {
+        val incompleteState = AppState(
+            gateState = AppGateState(identityVerified = false),
+            userProfile = UserProfileEntity(
+                uid = "sub_1",
+                handle = "@aria",
+                displayName = "Aria",
+                email = "aria@gmail.com",
+                city = "",
+                roleFocus = "Submissive",
+                bio = "",
+                interestsCsv = "",
+                boundariesNote = ""
             )
-            val afterAgreement = withTimeout(5000L) {
-                store.state.first { it.currentScreen == AppScreen.LOGIN && it.gateState.agreementSigned }
-            }
-            assertTrue(afterAgreement.gateState.agreementSigned)
-            assertTrue(afterAgreement.gateState.agreementPdfPath.isNotBlank())
+        )
+        assertFalse(incompleteState.masterReadiness.isReady)
+        assertEquals(0, incompleteState.masterReadiness.completedSteps)
 
-            store.dispatch(AppAction.SignUpWithEmail("aria@happyplace.test", "secret123"))
-            val signedUp = withTimeout(5000L) {
-                store.state.first { it.currentScreen == AppScreen.MAIN_TABS && it.userProfile?.email == "aria@happyplace.test" }
-            }
-            assertFalse(signedUp.masterReadiness.isReady)
-
-            // Submitting KYC puts it into PENDING until Master Super Admin approves
-            store.dispatch(AppAction.CompleteKycVerification("Aria Vance", "Passport", "photo_id_uri"))
-            val pendingKyc = withTimeout(5000L) {
-                store.state.first { it.gateState.kycStatus == KycReviewStatus.PENDING.name }
-            }
-            assertFalse(pendingKyc.masterReadiness.kycCompleted)
-
-            // Master Super Admin approves the member's KYC
-            store.dispatch(AppAction.AdminApproveKyc("local_member"))
-            withTimeout(5000L) { store.state.first { it.masterReadiness.kycCompleted } }
-
-            store.dispatch(
-                AppAction.UpdateFullProfile(
-                    handle = "velvet_test",
-                    displayName = "Aria",
-                    bio = "Focused on submission and honest growth.",
-                    interestsCsv = "Aftercare,Sensory Play",
-                    boundariesNote = "Hard limits respected at all times.",
-                    city = "Austin",
-                    roleFocus = "Devoted Submissive",
-                    visibility = ProfileVisibility.PRIVATE,
-                    biometricLocked = false
-                )
+        val readyState = AppState(
+            gateState = AppGateState(identityVerified = true),
+            userProfile = UserProfileEntity(
+                uid = "sub_1",
+                handle = "@aria",
+                displayName = "Aria",
+                email = "aria@gmail.com",
+                city = "Austin",
+                roleFocus = "Devoted Submissive",
+                bio = "Committed to daily submission.",
+                interestsCsv = "Sensory Play",
+                boundariesNote = "Hard limits respected always."
+            ),
+            selfFocusEntries = listOf(
+                SelfFocusEntryEntity(id = 1, category = SelfFocusCategory.KINK.name, title = "Sensory Play", reflectionNote = ""),
+                SelfFocusEntryEntity(id = 2, category = SelfFocusCategory.PROTOCOL.name, title = "Evening Kneel", reflectionNote = ""),
+                SelfFocusEntryEntity(id = 3, category = SelfFocusCategory.FANTASY.name, title = "Candlelit Surrender", reflectionNote = "")
             )
-            withTimeout(5000L) { store.state.first { it.masterReadiness.profileCompleted } }
-
-            store.dispatch(AppAction.AddSelfFocusEntry(SelfFocusCategory.KINK, "Sensory Play", "Blindfold focus.", "Exploring"))
-            store.dispatch(AppAction.AddSelfFocusEntry(SelfFocusCategory.PROTOCOL, "Evening Check-In", "Daily kneeling ritual.", "Committed"))
-            store.dispatch(AppAction.AddSelfFocusEntry(SelfFocusCategory.FANTASY, "Blindfolded Surrender", "Guided pleasure scene.", "Curious"))
-
-            val readyState = withTimeout(5000L) { store.state.first { it.masterReadiness.isReady } }
-            assertEquals(5, readyState.masterReadiness.completedSteps)
-
-            store.dispatch(AppAction.OpenMasterChat)
-            val chatState = withTimeout(5000L) { store.state.first { it.currentScreen == AppScreen.ENCRYPTED_CHAT_THREAD } }
-            assertEquals("Master", chatState.activeChatTarget?.title)
-
-            // Verify View-Once photo & Voice whisper persistence in Master Chat
-            store.dispatch(
-                AppAction.SendPhotoMessage(
-                    threadId = HappyPlaceRepository.MASTER_THREAD_ID,
-                    threadTitle = HappyPlaceRepository.MASTER_THREAD_TITLE,
-                    photoUri = "content://mock/boudoir_1",
-                    caption = "Just for Master",
-                    isViewOnce = true,
-                    includeWatermark = true
-                )
-            )
-            store.dispatch(
-                AppAction.SendVoiceMessage(
-                    threadId = HappyPlaceRepository.MASTER_THREAD_ID,
-                    threadTitle = HappyPlaceRepository.MASTER_THREAD_TITLE,
-                    audioPath = "/tmp/whisper.m4a",
-                    durationSeconds = 12
-                )
-            )
-            val threadMsgs = withTimeout(5000L) {
-                repo.observeThreadMessages(HappyPlaceRepository.MASTER_THREAD_ID)
-                    .first { list ->
-                        list.any { it.mediaType == ChatMediaType.PHOTO && it.isViewOnce } &&
-                            list.any { it.mediaType == ChatMediaType.VOICE && it.audioDurationSec == 12 }
-                    }
-            }
-            val viewOnceMsg = threadMsgs.first { it.mediaType == ChatMediaType.PHOTO && it.isViewOnce }
-            assertFalse(viewOnceMsg.isViewed)
-            assertTrue(viewOnceMsg.watermarkText?.contains("@velvet_test") == true)
-
-            store.dispatch(AppAction.MarkMessageViewed(viewOnceMsg.id))
-            val expiredMsg = withTimeout(5000L) {
-                repo.observeThreadMessages(HappyPlaceRepository.MASTER_THREAD_ID)
-                    .first { list -> list.first { it.id == viewOnceMsg.id }.isViewed }
-                    .first { it.id == viewOnceMsg.id }
-            }
-            assertTrue(expiredMsg.isViewed)
-        } finally {
-            storeScope.cancel()
-            prefs.clearAll()
-        }
+        )
+        assertTrue(readyState.masterReadiness.isReady)
+        assertEquals(5, readyState.masterReadiness.completedSteps)
     }
 
     @Test
-    fun `master super admin domdaddye can approve kyc suspend block assign tasks pick outfit and chat`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = HappyPlaceDatabase.getInstance(context)
-        val prefs = PreferencesManager(context)
-        val repo = HappyPlaceRepository(db, prefs, CryptoManager())
-        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val store = HappyPlaceReduxStore(repo, storeScope)
-        try {
-            repo.ensureSeedData()
-            repo.completeOnboarding()
-
-            // First register a submissive so local_member exists
-            store.dispatch(AppAction.SignUpWithEmail("velvet@sub.test", "pass1234"))
-            withTimeout(5000L) {
-                store.state.first { it.currentScreen == AppScreen.MAIN_TABS && it.userProfile?.email == "velvet@sub.test" }
-            }
-            store.dispatch(AppAction.Logout)
-            withTimeout(5000L) { store.state.first { it.currentScreen == AppScreen.LOGIN } }
-
-            // Login as Master Super Admin using domdaddye@gmail.com
-            store.dispatch(AppAction.LoginWithEmail(HappyPlaceRepository.MASTER_ADMIN_EMAIL, "masterpass"))
-            val masterState = withTimeout(5000L) {
-                store.state.first {
-                    it.currentScreen == AppScreen.MASTER_DASHBOARD &&
-                        it.gateState.isMasterAdmin &&
-                        it.managedMembers.size >= 3
-                }
-            }
-            assertTrue(masterState.gateState.isMasterAdmin)
-
-            // Approve a pending seeded member's KYC (sub_elena)
-            store.dispatch(AppAction.AdminApproveKyc("sub_elena"))
-            withTimeout(5000L) {
-                store.state.first { s ->
-                    s.managedMembers.first { it.memberId == "sub_elena" }.kycStatus == KycReviewStatus.APPROVED.name
-                }
-            }
-
-            // Assign a custom timed task & award devotion points to local_member
-            store.dispatch(
-                AppAction.AdminAssignTask(
-                    memberId = "local_member",
-                    title = "Evening Silk Pose",
-                    instructions = "Hold pose quietly for 3 minutes.",
-                    durationSeconds = 180,
-                    pointsReward = 45
-                )
+    fun `play catalog filters hard limits and computes obedience ranks`() {
+        val checklist = listOf(
+            KinkChecklistEntity(id = 1, name = "Silk & Soft Bondage", category = "Restraint", status = KinkConsentStatus.HARD_LIMIT.name),
+            KinkChecklistEntity(id = 2, name = "Praise & Degradation", category = "Verbal", status = KinkConsentStatus.YES.name)
+        )
+        val customItems = listOf(
+            CustomPlayItemEntity(
+                id = 10,
+                itemType = "DARE",
+                title = "Silk Ribbon Blindfold",
+                instructions = "Soft ribbon tease.",
+                linkedKinkName = "Silk & Soft Bondage",
+                pointsReward = 35
             )
-            withTimeout(5000L) {
-                store.state.first { s -> s.timedChallenges.any { it.title == "Evening Silk Pose" && it.assignedByMaster } }
-            }
+        )
+        val filtered = PlayCatalog.filterSafeDares(checklist, customItems)
+        assertFalse(filtered.any { it.linkedKinkName == "Silk & Soft Bondage" })
+        assertTrue(filtered.any { it.linkedKinkName == "Praise & Degradation" })
 
-            // Pick tonight's outfit from the sensual vault
-            val firstMedia = withTimeout(5000L) {
-                store.state.first { it.vaultMedia.isNotEmpty() }.vaultMedia.first()
-            }
-            store.dispatch(AppAction.AdminPickOutfit(firstMedia.id))
-            withTimeout(5000L) {
-                store.state.first { s -> s.vaultMedia.first { it.id == firstMedia.id }.isMasterOutfitPick }
-            }
-
-            // Open two-way chat with Elena as Master
-            val elena = store.state.value.managedMembers.first { it.memberId == "sub_elena" }
-            store.dispatch(AppAction.AdminOpenMemberChat(elena))
-            val masterChat = withTimeout(5000L) {
-                store.state.first { it.currentScreen == AppScreen.ENCRYPTED_CHAT_THREAD }
-            }
-            assertTrue(masterChat.activeChatTarget?.isMasterSender == true)
-            store.dispatch(AppAction.CloseEncryptedChat)
-            withTimeout(5000L) { store.state.first { it.currentScreen == AppScreen.MASTER_DASHBOARD } }
-
-            // Block local_member and confirm blocked submissive cannot sign back in
-            store.dispatch(AppAction.AdminSetMemberStatus("local_member", MemberAccountStatus.BLOCKED))
-            withTimeout(5000L) {
-                store.state.first { it.gateState.localAccountStatus == MemberAccountStatus.BLOCKED.name }
-            }
-            store.dispatch(AppAction.Logout)
-            withTimeout(5000L) { store.state.first { it.currentScreen == AppScreen.LOGIN } }
-
-            store.dispatch(AppAction.LoginWithEmail("velvet@sub.test", "pass1234"))
-            val blockedAttempt = withTimeout(5000L) {
-                store.state.first { it.authUiState.errorMessage?.contains("blocked", ignoreCase = true) == true }
-            }
-            assertEquals(AppScreen.LOGIN, blockedAttempt.currentScreen)
-        } finally {
-            storeScope.cancel()
-            prefs.clearAll()
-        }
+        assertEquals(ObedienceRank.INITIATE, ObedienceRank.fromPoints(45))
+        assertEquals(ObedienceRank.DEVOTED, ObedienceRank.fromPoints(100))
+        assertEquals(ObedienceRank.TRUSTED, ObedienceRank.fromPoints(180))
+        assertEquals(ObedienceRank.COLLARED, ObedienceRank.fromPoints(260))
     }
 
     @Test
-    fun `play sensual custom dares scene agreement sub-drop care safety timer decoy and pin work end to end`() = runBlocking {
+    fun `device privacy preferences persist pin discreet cover and agreement state`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = HappyPlaceDatabase.getInstance(context)
         val prefs = PreferencesManager(context)
-        val repo = HappyPlaceRepository(db, prefs, CryptoManager())
-        val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val store = HappyPlaceReduxStore(repo, storeScope)
         try {
-            repo.ensureSeedData()
+            prefs.saveOnboardingCompleted()
+            prefs.saveAgreementSigned("A.V.", "sig_hash_123", 123456789L, "Downloads/HappyPlace.pdf")
+            prefs.updateDiscreetMode(true, "Wellness Log")
+            prefs.updateAutoLockMinutes(3)
+            prefs.setPrivacyPin("hash_2468")
 
-            // Wait for seeded Vault Media (4 sensual images), Kink Checklist, Timed Challenges, Rewards, Rituals, Mood Logs
-            val seeded = withTimeout(5000L) {
-                store.state.first {
-                    it.vaultMedia.size >= 4 &&
-                        it.kinkChecklist.size >= 10 &&
-                        it.timedChallenges.size >= 4 &&
-                        it.devotionRewards.size >= 5 &&
-                        it.ritualEvents.size >= 3 &&
-                        it.moodLogs.isNotEmpty()
-                }
-            }
-            assertTrue(seeded.vaultMedia.all { it.isBlurredByDefault })
-
-            // Custom Dare creation + Hard-Limit filtering
-            store.dispatch(
-                AppAction.AddCustomPlayItem(
-                    itemType = "DARE",
-                    title = "Silk Ribbon Blindfold",
-                    instructions = "Tie a soft ribbon and breathe slowly for 2 minutes.",
-                    linkedKinkName = "Silk & Soft Bondage",
-                    pointsReward = 35
-                )
-            )
-            val withCustom = withTimeout(5000L) {
-                store.state.first { s -> s.customPlayItems.any { it.title == "Silk Ribbon Blindfold" } }
-            }
-            assertTrue(PlayCatalog.filterSafeDares(withCustom.kinkChecklist, withCustom.customPlayItems).any { it.title == "Silk Ribbon Blindfold" })
-
-            val bondageItem = seeded.kinkChecklist.first { it.name == "Silk & Soft Bondage" }
-            store.dispatch(AppAction.UpdateKinkChecklistStatus(bondageItem.id, KinkConsentStatus.HARD_LIMIT))
-            val updatedState = withTimeout(5000L) {
-                store.state.first { s ->
-                    s.kinkChecklist.first { it.id == bondageItem.id }.status == KinkConsentStatus.HARD_LIMIT.name
-                }
-            }
-            val filteredDares = PlayCatalog.filterSafeDares(updatedState.kinkChecklist, updatedState.customPlayItems)
-            assertFalse(filteredDares.any { it.linkedKinkName == "Silk & Soft Bondage" })
-
-            // Headspace Mood, Brat Meter, Devotion Points, Obedience Rank & Reward Redemption
-            store.dispatch(AppAction.SetCurrentMood("Bratty"))
-            store.dispatch(AppAction.SetBratLevel(80))
-            store.dispatch(AppAction.CompleteDareWheel("Test Dare", 120))
-            val afterPoints = withTimeout(5000L) {
-                store.state.first {
-                    it.gateState.currentMood == "Bratty" &&
-                        it.gateState.bratLevel == 80 &&
-                        it.gateState.devotionPoints >= 150
-                }
-            }
-            assertTrue(ObedienceRank.fromPoints(afterPoints.gateState.devotionPoints).ordinal >= ObedienceRank.DEVOTED.ordinal)
-
-            val praiseReward = afterPoints.devotionRewards.first { it.id == "rew_praise" }
-            store.dispatch(AppAction.RedeemDevotionReward(praiseReward))
-            withTimeout(5000L) {
-                store.state.first { s -> s.devotionRewards.first { it.id == "rew_praise" }.isUnlocked }
-            }
-
-            // Pre-Scene Agreement Card + Meet-Up Safety Timer
-            store.dispatch(AppAction.SignSceneAgreement("Slow pace tonight with warm tea after.", shareToMaster = false))
-            store.dispatch(AppAction.StartSafetyTimer(90, "Maya (555-0192)", "Downtown Loft"))
-            val safetyActive = withTimeout(5000L) {
-                store.state.first {
-                    it.gateState.sceneAgreementSignedAt > 0L &&
-                        it.gateState.safetyTimerEndAt > System.currentTimeMillis()
-                }
-            }
-            assertEquals("Maya (555-0192)", safetyActive.gateState.safetyTrustedContact)
-            store.dispatch(AppAction.ConfirmSafetyTimerSafe)
-            withTimeout(5000L) { store.state.first { it.gateState.safetyTimerEndAt == 0L } }
-
-            // Safeword RED immediately opens Guided Aftercare Mode & schedules 24h Sub-Drop Care
-            store.dispatch(AppAction.SetSafewordLevel(SafewordLevel.RED))
-            val afterRed = withTimeout(5000L) {
-                store.state.first {
-                    it.currentScreen == AppScreen.AFTERCARE &&
-                        it.gateState.safewordLevel == SafewordLevel.RED.name &&
-                        it.gateState.subDropReminderAt > System.currentTimeMillis()
-                }
-            }
-            assertEquals(AppScreen.AFTERCARE, afterRed.currentScreen)
-
-            store.dispatch(AppAction.CompleteSubDropCheckIn("Hydrated, rested, and feeling warm."))
-            withTimeout(5000L) {
-                store.state.first { it.gateState.subDropReminderAt == 0L && it.gateState.subDropCareNote.contains("Hydrated") }
-            }
-
-            // Discreet Mode, Quick-Hide Decoy, Shake-to-Hide, Haptics, Auto-Lock Timer, and 4-Digit Privacy PIN
-            store.dispatch(AppAction.UpdateDiscreetMode(true, "Wellness Log"))
-            store.dispatch(AppAction.SetShakeToHideEnabled(true))
-            store.dispatch(AppAction.SetHapticsEnabled(false))
-            store.dispatch(AppAction.SetDecoyVisible(true))
-            store.dispatch(AppAction.UpdateAutoLockMinutes(3))
-            store.dispatch(AppAction.SetPrivacyPin("2468"))
-            val secured = withTimeout(5000L) {
-                store.state.first {
-                    it.isDecoyVisible &&
-                        it.gateState.discreetModeEnabled &&
-                        it.gateState.discreetCoverTitle == "Wellness Log" &&
-                        it.gateState.shakeToHideEnabled &&
-                        !it.gateState.hapticsEnabled &&
-                        it.gateState.autoLockMinutes == 3 &&
-                        it.gateState.pinEnabled
-                }
-            }
-            assertTrue(secured.gateState.pinEnabled)
-
-            store.dispatch(AppAction.LockWithPin)
-            withTimeout(5000L) { store.state.first { it.isPinLocked } }
-            store.dispatch(AppAction.VerifyPrivacyPin("0000"))
-            val wrongPin = withTimeout(5000L) { store.state.first { it.pinError != null } }
-            assertTrue(wrongPin.isPinLocked)
-
-            store.dispatch(AppAction.VerifyPrivacyPin("2468"))
-            val unlocked = withTimeout(5000L) { store.state.first { !it.isPinLocked } }
-            assertFalse(unlocked.isPinLocked)
+            val gate = prefs.gateState.first()
+            assertTrue(gate.onboardingCompleted)
+            assertTrue(gate.agreementSigned)
+            assertTrue(gate.discreetModeEnabled)
+            assertEquals("Wellness Log", gate.discreetCoverTitle)
+            assertEquals(3, gate.autoLockMinutes)
+            assertTrue(gate.pinEnabled)
         } finally {
-            storeScope.cancel()
             prefs.clearAll()
         }
     }

@@ -5,12 +5,11 @@ enum class AppScreen {
     ONBOARDING,
     AGREEMENT,
     LOGIN,
-    SIGN_UP,
-    FORGOT_PASSWORD,
     MAIN_TABS,
     ENCRYPTED_CHAT_THREAD,
     AFTERCARE,
-    MASTER_DASHBOARD
+    MASTER_DASHBOARD,
+    ACCOUNT_RESTRICTED
 }
 
 enum class MainTab(val route: String, val label: String) {

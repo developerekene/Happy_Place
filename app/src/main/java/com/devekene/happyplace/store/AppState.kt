@@ -32,9 +32,7 @@ data class ActiveChatTarget(
 data class AuthUiState(
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
-    val infoMessage: String? = null,
-    val pendingResetEmail: String? = null,
-    val simulatedResetCode: String? = null
+    val infoMessage: String? = null
 )
 
 data class AgreementPdfUiState(
@@ -78,7 +76,7 @@ data class MasterChatReadiness(
 }
 
 data class AppState(
-    val currentScreen: AppScreen = AppScreen.SPLASH,
+    val currentScreen: AppScreen = AppScreen.MAIN_TABS,
     val selectedTab: MainTab = MainTab.DASHBOARD,
     val gateState: AppGateState = AppGateState(),
     val userProfile: UserProfileEntity? = null,

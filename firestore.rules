@@ -1,0 +1,531 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Master Super Admin: verified Google email domdaddye@gmail.com OR explicit /admins/{uid} document
+    function isMasterAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'domdaddye@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is int || data[field] is float);
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+
+    function isValidUserAccount(data, userId) {
+      return data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 64 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        isOptionalString(data, 'bio', 600) &&
+        isOptionalString(data, 'interestsCsv', 400) &&
+        isOptionalString(data, 'boundariesNote', 600) &&
+        isOptionalString(data, 'city', 100) &&
+        isOptionalString(data, 'roleFocus', 80) &&
+        data.visibilityMode in ['PRIVATE', 'VERIFIED_CIRCLE', 'LOCAL_DISCOVERY'] &&
+        data.kycStatus in ['NONE', 'PENDING', 'APPROVED', 'REJECTED'] &&
+        data.identityVerified is bool &&
+        isOptionalString(data, 'kycFullName', 120) &&
+        isOptionalString(data, 'kycIdType', 60) &&
+        isOptionalString(data, 'kycPhotoUri', 1000) &&
+        data.accountStatus in ['ACTIVE', 'SUSPENDED', 'BLOCKED'] &&
+        data.devotionPoints is int && data.devotionPoints >= 0 && data.devotionPoints <= 100000 &&
+        data.bratLevel is int && data.bratLevel >= 0 && data.bratLevel <= 100 &&
+        data.currentMood is string && data.currentMood.size() >= 1 && data.currentMood.size() <= 60 &&
+        data.safewordLevel in ['GREEN', 'YELLOW', 'RED'] &&
+        (!('agreementSigned' in data) || data.agreementSigned is bool) &&
+        isOptionalString(data, 'agreementInitials', 20) &&
+        (!('agreementSignedAt' in data) || data.agreementSignedAt is int) &&
+        (!('sceneAgreementSignedAt' in data) || data.sceneAgreementSignedAt is int) &&
+        isOptionalString(data, 'sceneAgreementNotes', 600) &&
+        (!('subDropReminderAt' in data) || data.subDropReminderAt is int) &&
+        isOptionalString(data, 'subDropCareNote', 600) &&
+        (!('safetyTimerEndAt' in data) || data.safetyTimerEndAt is int) &&
+        isOptionalString(data, 'safetyTrustedContact', 120) &&
+        isOptionalString(data, 'safetyLocationNote', 240) &&
+        isOptionalString(data, 'lastActiveLabel', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSelfFocus(data, userId) {
+      return data.userId == userId &&
+        data.category in ['KINK', 'PROTOCOL', 'FANTASY', 'WANT', 'DEVELOPMENT'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.reflectionNote is string && data.reflectionNote.size() <= 1000 &&
+        data.focusLevel is string && data.focusLevel.size() >= 1 && data.focusLevel.size() <= 40 &&
+        data.completed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDirective(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.instructions is string && data.instructions.size() <= 1000 &&
+        data.cadence is string && data.cadence.size() >= 1 && data.cadence.size() <= 60 &&
+        data.completed is bool &&
+        isOptionalString(data, 'proofUri', 1000) &&
+        isOptionalString(data, 'proofNote', 600) &&
+        data.proofApprovedByMaster is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKinkItem(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.status in ['YES', 'MAYBE', 'HARD_LIMIT'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTimedChallenge(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.instructions is string && data.instructions.size() <= 1000 &&
+        data.durationSeconds is int && data.durationSeconds >= 10 && data.durationSeconds <= 86400 &&
+        data.pointsReward is int && data.pointsReward >= 0 && data.pointsReward <= 1000 &&
+        data.completed is bool &&
+        data.assignedByMaster is bool &&
+        isOptionalString(data, 'proofUri', 1000) &&
+        isOptionalString(data, 'proofNote', 600) &&
+        data.proofApprovedByMaster is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVaultMedia(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.caption is string && data.caption.size() <= 500 &&
+        data.folder is string && data.folder.size() >= 1 && data.folder.size() <= 60 &&
+        isOptionalString(data, 'drawableKey', 120) &&
+        isOptionalString(data, 'mediaUri', 1000) &&
+        data.blurredByDefault is bool &&
+        data.masterOutfitPick is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDevotionReward(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.pointsCost is int && data.pointsCost >= 0 && data.pointsCost <= 10000 &&
+        data.unlocked is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRitual(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.dayLabel is string && data.dayLabel.size() >= 1 && data.dayLabel.size() <= 40 &&
+        data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 40 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.completed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomPlayItem(data, userId) {
+      return data.userId == userId &&
+        data.itemType in ['DARE', 'CONSEQUENCE'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.instructions is string && data.instructions.size() <= 600 &&
+        data.linkedKinkName is string && data.linkedKinkName.size() >= 1 && data.linkedKinkName.size() <= 100 &&
+        data.pointsReward is int && data.pointsReward >= 0 && data.pointsReward <= 500 &&
+        data.createdByMaster is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMemory(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.note is string && data.note.size() <= 1000 &&
+        data.placeLabel is string && data.placeLabel.size() <= 120 &&
+        isOptionalNumber(data, 'latitude') &&
+        isOptionalNumber(data, 'longitude') &&
+        data.moodTag is string && data.moodTag.size() >= 1 && data.moodTag.size() <= 60 &&
+        data.privacyLevel is string && data.privacyLevel.size() >= 1 && data.privacyLevel.size() <= 40 &&
+        isOptionalString(data, 'photoUri', 1000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMoodLog(data, userId) {
+      return data.userId == userId &&
+        data.dayLabel is string && data.dayLabel.size() >= 1 && data.dayLabel.size() <= 20 &&
+        data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 60 &&
+        data.devotionScore is int && data.devotionScore >= 0 && data.devotionScore <= 100 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 600 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.read is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatThread(data) {
+      return data.memberUid is string && isValidId(data.memberUid) &&
+        data.memberDisplayName is string && data.memberDisplayName.size() >= 1 && data.memberDisplayName.size() <= 100 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.lastPreview is string && data.lastPreview.size() <= 300 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return data.memberUid is string && isValidId(data.memberUid) &&
+        data.senderUid is string && isValidId(data.senderUid) &&
+        data.senderHandle is string && data.senderHandle.size() >= 1 && data.senderHandle.size() <= 80 &&
+        data.fromMaster is bool &&
+        data.text is string && data.text.size() <= 2000 &&
+        data.mediaType in ['TEXT', 'VOICE', 'PHOTO'] &&
+        isOptionalString(data, 'mediaUri', 1000) &&
+        data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 600 &&
+        data.viewOnce is bool &&
+        data.viewed is bool &&
+        isOptionalString(data, 'watermarkText', 160) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnonymousProgress(data) {
+      return data.ownerUid is string && isValidId(data.ownerUid) &&
+        data.anonymous == true &&
+        data.codename is string && data.codename.size() >= 1 && data.codename.size() <= 60 &&
+        data.milestoneTitle is string && data.milestoneTitle.size() >= 1 && data.milestoneTitle.size() <= 160 &&
+        data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+        data.completionPercent is int && data.completionPercent >= 0 && data.completionPercent <= 100 &&
+        data.focusTag is string && data.focusTag.size() >= 1 && data.focusTag.size() <= 60 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 4. Admin Allowlist (Read own admin doc only; never writable from clients)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // 5. Users Collection & Per-User Isolated Subcollections
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isMasterAdmin());
+      allow list: if isMasterAdmin();
+
+      // Users initialize their own profile with unverified KYC and ACTIVE status only
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().keys().hasAll(['uid', 'email', 'handle', 'displayName', 'visibilityMode', 'kycStatus', 'identityVerified', 'accountStatus', 'devotionPoints', 'bratLevel', 'currentMood', 'safewordLevel', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly([
+          'uid', 'email', 'handle', 'displayName', 'bio', 'interestsCsv', 'boundariesNote',
+          'city', 'roleFocus', 'visibilityMode', 'kycStatus', 'identityVerified',
+          'kycFullName', 'kycIdType', 'kycPhotoUri', 'accountStatus', 'devotionPoints',
+          'bratLevel', 'currentMood', 'safewordLevel', 'agreementSigned', 'agreementInitials',
+          'agreementSignedAt', 'sceneAgreementSignedAt', 'sceneAgreementNotes',
+          'subDropReminderAt', 'subDropCareNote', 'safetyTimerEndAt',
+          'safetyTrustedContact', 'safetyLocationNote', 'lastActiveLabel',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().kycStatus == 'NONE' &&
+        incoming().identityVerified == false &&
+        incoming().accountStatus == 'ACTIVE' &&
+        incoming().devotionPoints <= 100;
+
+      // Action-Based Update: Master Super Admin OR Owner updating strictly non-privileged fields
+      allow update: if isSignedIn() && isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt && (
+          // Action 1: Master Super Admin moderation (KYC approval/rejection, suspend/block, points)
+          (isMasterAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'kycStatus', 'identityVerified', 'accountStatus', 'devotionPoints', 'lastActiveLabel', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Owner updates profile, play state, safety tools, or submits KYC (cannot self-approve KYC or unblock)
+          (isOwner(userId) &&
+            existing().accountStatus == 'ACTIVE' &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().identityVerified == existing().identityVerified &&
+            (incoming().kycStatus == existing().kycStatus || incoming().kycStatus == 'PENDING') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'handle', 'displayName', 'bio', 'interestsCsv', 'boundariesNote',
+              'city', 'roleFocus', 'visibilityMode', 'kycStatus', 'kycFullName',
+              'kycIdType', 'kycPhotoUri', 'devotionPoints', 'bratLevel',
+              'currentMood', 'safewordLevel', 'agreementSigned', 'agreementInitials',
+              'agreementSignedAt', 'sceneAgreementSignedAt', 'sceneAgreementNotes',
+              'subDropReminderAt', 'subDropCareNote', 'safetyTimerEndAt',
+              'safetyTrustedContact', 'safetyLocationNote', 'lastActiveLabel', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+
+      match /selfFocus/{entryId} {
+        allow get: if isValidId(entryId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isOwner(userId) && isValidId(entryId) && isValidSelfFocus(incoming(), userId) &&
+          incoming().keys().hasOnly(['userId', 'category', 'title', 'reflectionNote', 'focusLevel', 'completed', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(entryId) && isValidSelfFocus(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            isMasterAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'reflectionNote', 'focusLevel', 'completed', 'updatedAt']))
+          );
+        allow delete: if isValidId(entryId) && (isOwner(userId) || isMasterAdmin());
+      }
+
+      match /directives/{directiveId} {
+        allow get: if isValidId(directiveId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isValidId(directiveId) && (isOwner(userId) || isMasterAdmin()) &&
+          isValidDirective(incoming(), userId) &&
+          (isMasterAdmin() || incoming().proofApprovedByMaster == false) &&
+          incoming().keys().hasOnly(['userId', 'title', 'instructions', 'cadence', 'completed', 'proofUri', 'proofNote', 'proofApprovedByMaster', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(directiveId) && isValidDirective(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            (isMasterAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'cadence', 'completed', 'proofApprovedByMaster', 'updatedAt'])) ||
+            (isOwner(userId) && incoming().proofApprovedByMaster == existing().proofApprovedByMaster &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'proofUri', 'proofNote', 'updatedAt']))
+          );
+        allow delete: if isValidId(directiveId) && isMasterAdmin();
+      }
+
+      match /kinkChecklist/{itemId} {
+        allow get: if isValidId(itemId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isOwner(userId) && isValidId(itemId) && isValidKinkItem(incoming(), userId) &&
+          incoming().keys().hasOnly(['userId', 'name', 'category', 'status', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(itemId) && isValidKinkItem(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            isMasterAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'name', 'category', 'updatedAt']))
+          );
+        allow delete: if isValidId(itemId) && isOwner(userId);
+      }
+
+      match /timedChallenges/{challengeId} {
+        allow get: if isValidId(challengeId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isValidId(challengeId) && (isOwner(userId) || isMasterAdmin()) &&
+          isValidTimedChallenge(incoming(), userId) &&
+          (isMasterAdmin() || (incoming().proofApprovedByMaster == false && incoming().assignedByMaster == false)) &&
+          incoming().keys().hasOnly(['userId', 'title', 'instructions', 'durationSeconds', 'pointsReward', 'completed', 'assignedByMaster', 'proofUri', 'proofNote', 'proofApprovedByMaster', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(challengeId) && isValidTimedChallenge(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            (isMasterAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'durationSeconds', 'pointsReward', 'completed', 'proofApprovedByMaster', 'updatedAt'])) ||
+            (isOwner(userId) && incoming().proofApprovedByMaster == existing().proofApprovedByMaster &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'proofUri', 'proofNote', 'updatedAt']))
+          );
+        allow delete: if isValidId(challengeId) && isMasterAdmin();
+      }
+
+      match /vaultMedia/{mediaId} {
+        allow get: if isValidId(mediaId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isOwner(userId) && isValidId(mediaId) && isValidVaultMedia(incoming(), userId) &&
+          incoming().masterOutfitPick == false &&
+          incoming().keys().hasOnly(['userId', 'title', 'caption', 'folder', 'drawableKey', 'mediaUri', 'blurredByDefault', 'masterOutfitPick', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(mediaId) && isValidVaultMedia(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            (isMasterAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['masterOutfitPick', 'updatedAt'])) ||
+            (isOwner(userId) && incoming().masterOutfitPick == existing().masterOutfitPick &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'folder', 'blurredByDefault', 'updatedAt']))
+          );
+        allow delete: if isValidId(mediaId) && isOwner(userId);
+      }
+
+      match /devotionRewards/{rewardId} {
+        allow get: if isValidId(rewardId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isValidId(rewardId) && (isOwner(userId) || isMasterAdmin()) &&
+          isValidDevotionReward(incoming(), userId) &&
+          incoming().keys().hasOnly(['userId', 'title', 'description', 'pointsCost', 'unlocked', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(rewardId) && isValidDevotionReward(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            isMasterAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['unlocked', 'updatedAt']))
+          );
+        allow delete: if isValidId(rewardId) && isMasterAdmin();
+      }
+
+      match /rituals/{ritualId} {
+        allow get: if isValidId(ritualId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isOwner(userId) && isValidId(ritualId) && isValidRitual(incoming(), userId) &&
+          incoming().keys().hasOnly(['userId', 'title', 'dayLabel', 'timeLabel', 'category', 'completed', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(ritualId) && isValidRitual(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            isMasterAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dayLabel', 'timeLabel', 'category', 'completed', 'updatedAt']))
+          );
+        allow delete: if isValidId(ritualId) && isOwner(userId);
+      }
+
+      match /customPlayItems/{itemId} {
+        allow get: if isValidId(itemId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isValidId(itemId) && (isOwner(userId) || isMasterAdmin()) &&
+          isValidCustomPlayItem(incoming(), userId) &&
+          (isMasterAdmin() || incoming().createdByMaster == false) &&
+          incoming().keys().hasOnly(['userId', 'itemType', 'title', 'instructions', 'linkedKinkName', 'pointsReward', 'createdByMaster', 'createdAt', 'updatedAt']);
+        allow update: if false;
+        allow delete: if isValidId(itemId) && (isOwner(userId) || isMasterAdmin());
+      }
+
+      match /memories/{memoryId} {
+        allow get: if isValidId(memoryId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isOwner(userId) && isValidId(memoryId) && isValidMemory(incoming(), userId) &&
+          incoming().keys().hasOnly(['userId', 'title', 'note', 'placeLabel', 'latitude', 'longitude', 'moodTag', 'privacyLevel', 'photoUri', 'createdAt', 'updatedAt']);
+        allow update: if false;
+        allow delete: if isValidId(memoryId) && isOwner(userId);
+      }
+
+      match /moodLogs/{logId} {
+        allow get: if isValidId(logId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isOwner(userId) && isValidId(logId) && isValidMoodLog(incoming(), userId) &&
+          incoming().keys().hasOnly(['userId', 'dayLabel', 'mood', 'devotionScore', 'createdAt']);
+        allow update, delete: if false;
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(notifId) && (isOwner(userId) || isMasterAdmin());
+        allow list: if isOwner(userId) || isMasterAdmin();
+        allow create: if isValidId(notifId) && (isOwner(userId) || isMasterAdmin()) &&
+          isValidNotification(incoming(), userId) &&
+          incoming().keys().hasOnly(['userId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(notifId) && isValidNotification(incoming(), userId) &&
+          incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && (
+            isMasterAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']))
+          );
+        allow delete: if isValidId(notifId) && (isOwner(userId) || isMasterAdmin());
+      }
+    }
+
+    // 6. Private Two-Way Master-Submissive Chat Threads & Messages
+    match /chatThreads/{threadId} {
+      allow get: if isSignedIn() && isValidId(threadId) &&
+        (isMasterAdmin() || resource.data.memberUid == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (isMasterAdmin() || resource.data.memberUid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(threadId) &&
+        isValidChatThread(incoming()) &&
+        (isMasterAdmin() || incoming().memberUid == request.auth.uid) &&
+        incoming().keys().hasOnly(['memberUid', 'memberDisplayName', 'title', 'lastPreview', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(threadId) &&
+        isValidChatThread(incoming()) &&
+        incoming().memberUid == existing().memberUid &&
+        incoming().createdAt == existing().createdAt &&
+        (isMasterAdmin() || existing().memberUid == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['memberDisplayName', 'title', 'lastPreview', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(threadId) && isValidId(messageId) &&
+          (isMasterAdmin() || resource.data.memberUid == request.auth.uid);
+        allow list: if isSignedIn() &&
+          (isMasterAdmin() || resource.data.memberUid == request.auth.uid);
+
+        allow create: if isSignedIn() && isValidId(threadId) && isValidId(messageId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          (
+            (isMasterAdmin() && incoming().fromMaster == true) ||
+            (incoming().memberUid == request.auth.uid && incoming().fromMaster == false)
+          ) &&
+          incoming().keys().hasOnly([
+            'memberUid', 'senderUid', 'senderHandle', 'fromMaster', 'text',
+            'mediaType', 'mediaUri', 'audioDurationSec', 'viewOnce', 'viewed',
+            'watermarkText', 'createdAt', 'updatedAt'
+          ]);
+
+        // View-once photo reveal marks viewed=true only
+        allow update: if isSignedIn() && isValidId(threadId) && isValidId(messageId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().memberUid == existing().memberUid &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().createdAt == existing().createdAt &&
+          (isMasterAdmin() || existing().memberUid == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['viewed', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // 7. Anonymous Community Progress Feed (Zero PII)
+    match /anonymousProgress/{progressId} {
+      allow get: if isSignedIn() && isValidId(progressId) && resource.data.anonymous == true;
+      allow list: if isSignedIn() && resource.data.anonymous == true;
+
+      allow create: if isSignedIn() && isValidId(progressId) &&
+        isValidAnonymousProgress(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().keys().hasOnly(['ownerUid', 'anonymous', 'codename', 'milestoneTitle', 'streakDays', 'completionPercent', 'focusTag', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(progressId) &&
+        isValidAnonymousProgress(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (isMasterAdmin() || existing().ownerUid == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['codename', 'milestoneTitle', 'streakDays', 'completionPercent', 'focusTag', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(progressId) &&
+        (isMasterAdmin() || existing().ownerUid == request.auth.uid);
+    }
+  }
+}

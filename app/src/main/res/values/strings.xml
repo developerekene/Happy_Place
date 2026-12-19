@@ -23,12 +23,14 @@
     <string name="onboarding_next">Next</string>
     <string name="onboarding_finish">Continue</string>
 
-    <!-- Login, Sign Up & Forgot Password -->
-    <string name="signup_title">Create Your Account</string>
-    <string name="signup_subtitle">Sign up quickly with email and password or Google. You can fill in your profile after signing in.</string>
-    <string name="login_title">Welcome Back</string>
-    <string name="login_subtitle">Sign in to enter your private submissive space.</string>
-    <string name="login_unlock_cta">Sign In</string>
+    <!-- Google-Only Sign In & Sign Up -->
+    <string name="signup_title">Enter Happy Place</string>
+    <string name="signup_subtitle">Sign in or create your private sanctuary account with Google.</string>
+    <string name="login_title">Welcome to Happy Place</string>
+    <string name="login_subtitle">Continue with your Google account to sign in or get started.</string>
+    <string name="login_unlock_cta">Continue with Google</string>
+    <string name="login_google_cta">Continue with Google</string>
+    <string name="google_only_notice">Happy Place uses Google Sign-In only for both new accounts and returning members. After signing in, complete your 18+ KYC check, profile, kinks, protocols, and sexual fantasies to unlock private chat with Master.</string>
 
     <!-- Bottom Tabs -->
     <string name="tab_dashboard">Home</string>

@@ -1,14 +1,16 @@
 package com.devekene.happyplace.store
 
-import com.devekene.happyplace.data.local.AgreementPdfHelper
 import com.devekene.happyplace.data.local.DecryptedMessage
-import com.devekene.happyplace.data.local.HappyPlaceRepository
+import com.devekene.happyplace.data.local.MemberAccountStatus
 import com.devekene.happyplace.data.local.SafewordLevel
+import com.devekene.happyplace.data.remote.FirestoreHappyPlaceRepository
 import com.devekene.happyplace.security.DeviceEffectsHelper
+import com.devekene.happyplace.security.GoogleAuthHelper
 import com.devekene.happyplace.ui.navigation.AppScreen
 import com.devekene.happyplace.ui.navigation.MainTab
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,7 +23,6 @@ internal sealed interface StoreMutation {
     data class SetScreen(val screen: AppScreen, val actionLabel: String) : StoreMutation
     data class SetTab(val tab: MainTab) : StoreMutation
     data class UpdateAuth(val transform: (AuthUiState) -> AuthUiState, val actionLabel: String) : StoreMutation
-    data class UpdatePdf(val transform: (AgreementPdfUiState) -> AgreementPdfUiState) : StoreMutation
     data class SetActiveChat(val target: ActiveChatTarget?, val screen: AppScreen) : StoreMutation
     data class SetStatusBanner(val message: String?) : StoreMutation
     data class SetDecoyVisible(val visible: Boolean) : StoreMutation
@@ -42,10 +43,6 @@ internal fun appReducer(state: AppState, mutation: StoreMutation): AppState = wh
         authUiState = mutation.transform(state.authUiState),
         lastSyncedAction = mutation.actionLabel
     )
-    is StoreMutation.UpdatePdf -> state.copy(
-        pdfUiState = mutation.transform(state.pdfUiState),
-        lastSyncedAction = "AGREEMENT_PDF_UPDATE"
-    )
     is StoreMutation.SetActiveChat -> state.copy(
         activeChatTarget = mutation.target,
         currentScreen = mutation.screen,
@@ -65,32 +62,73 @@ internal fun appReducer(state: AppState, mutation: StoreMutation): AppState = wh
 }
 
 class HappyPlaceReduxStore(
-    private val repository: HappyPlaceRepository,
+    private val repository: FirestoreHappyPlaceRepository,
+    private val firebaseUser: FirebaseUser,
     private val scope: CoroutineScope
 ) {
+    private val isMasterSession: Boolean = GoogleAuthHelper.isMasterAdminUser(firebaseUser)
+
     private val _state = MutableStateFlow(
-        AppState(keyFingerprint = repository.crypto.getKeyFingerprint())
+        AppState(
+            currentScreen = if (isMasterSession) AppScreen.MASTER_DASHBOARD else AppScreen.MAIN_TABS,
+            keyFingerprint = repository.crypto.getKeyFingerprint()
+        )
     )
     val state: StateFlow<AppState> = _state.asStateFlow()
 
+    private val listenerJobs = mutableListOf<Job>()
+
     init {
-        scope.launch { repository.ensureSeedData() }
-        scope.launch { repository.gateState.collect { gate -> commit(StoreMutation.Hydrate { it.copy(gateState = gate) }) } }
-        scope.launch { repository.userProfile.collect { profile -> commit(StoreMutation.Hydrate { it.copy(userProfile = profile) }) } }
-        scope.launch { repository.managedMembers.collect { members -> commit(StoreMutation.Hydrate { it.copy(managedMembers = members) }) } }
-        scope.launch { repository.selfFocusEntries.collect { entries -> commit(StoreMutation.Hydrate { it.copy(selfFocusEntries = entries) }) } }
-        scope.launch { repository.anonymousSubProgress.collect { progress -> commit(StoreMutation.Hydrate { it.copy(anonymousSubProgress = progress) }) } }
-        scope.launch { repository.masterDirectives.collect { directives -> commit(StoreMutation.Hydrate { it.copy(masterDirectives = directives) }) } }
-        scope.launch { repository.chatThreads.collect { threads -> commit(StoreMutation.Hydrate { it.copy(chatThreads = threads) }) } }
-        scope.launch { repository.memories.collect { memories -> commit(StoreMutation.Hydrate { it.copy(memories = memories) }) } }
-        scope.launch { repository.notifications.collect { alerts -> commit(StoreMutation.Hydrate { it.copy(notifications = alerts) }) } }
-        scope.launch { repository.vaultMedia.collect { media -> commit(StoreMutation.Hydrate { it.copy(vaultMedia = media) }) } }
-        scope.launch { repository.kinkChecklist.collect { checklist -> commit(StoreMutation.Hydrate { it.copy(kinkChecklist = checklist) }) } }
-        scope.launch { repository.timedChallenges.collect { challenges -> commit(StoreMutation.Hydrate { it.copy(timedChallenges = challenges) }) } }
-        scope.launch { repository.devotionRewards.collect { rewards -> commit(StoreMutation.Hydrate { it.copy(devotionRewards = rewards) }) } }
-        scope.launch { repository.ritualEvents.collect { rituals -> commit(StoreMutation.Hydrate { it.copy(ritualEvents = rituals) }) } }
-        scope.launch { repository.customPlayItems.collect { custom -> commit(StoreMutation.Hydrate { it.copy(customPlayItems = custom) }) } }
-        scope.launch { repository.moodLogs.collect { logs -> commit(StoreMutation.Hydrate { it.copy(moodLogs = logs) }) } }
+        listenerJobs += scope.launch {
+            repository.ensureUserBootstrap(firebaseUser).onFailure { err ->
+                commit(
+                    StoreMutation.SetStatusBanner(
+                        err.localizedMessage ?: "Cloud sync initialized with limited access."
+                    )
+                )
+            }
+            val initialGate = repository.gateState.first()
+            if (initialGate.pinEnabled) {
+                commit(StoreMutation.SetPinLock(true))
+            }
+        }
+
+        listenerJobs += scope.launch {
+            repository.gateState.collect { gate ->
+                commit(StoreMutation.Hydrate { current ->
+                    val status = runCatching {
+                        MemberAccountStatus.valueOf(gate.localAccountStatus)
+                    }.getOrDefault(MemberAccountStatus.ACTIVE)
+
+                    val resolvedScreen = when {
+                        !isMasterSession && status != MemberAccountStatus.ACTIVE -> AppScreen.ACCOUNT_RESTRICTED
+                        !isMasterSession && status == MemberAccountStatus.ACTIVE && current.currentScreen == AppScreen.ACCOUNT_RESTRICTED -> AppScreen.MAIN_TABS
+                        else -> current.currentScreen
+                    }
+                    current.copy(gateState = gate, currentScreen = resolvedScreen)
+                })
+            }
+        }
+        listenerJobs += scope.launch { repository.userProfile.collect { profile -> commit(StoreMutation.Hydrate { it.copy(userProfile = profile) }) } }
+        listenerJobs += scope.launch { repository.managedMembers.collect { members -> commit(StoreMutation.Hydrate { it.copy(managedMembers = members) }) } }
+        listenerJobs += scope.launch { repository.selfFocusEntries.collect { entries -> commit(StoreMutation.Hydrate { it.copy(selfFocusEntries = entries) }) } }
+        listenerJobs += scope.launch { repository.anonymousSubProgress.collect { progress -> commit(StoreMutation.Hydrate { it.copy(anonymousSubProgress = progress) }) } }
+        listenerJobs += scope.launch { repository.masterDirectives.collect { directives -> commit(StoreMutation.Hydrate { it.copy(masterDirectives = directives) }) } }
+        listenerJobs += scope.launch { repository.chatThreads.collect { threads -> commit(StoreMutation.Hydrate { it.copy(chatThreads = threads) }) } }
+        listenerJobs += scope.launch { repository.memories.collect { memories -> commit(StoreMutation.Hydrate { it.copy(memories = memories) }) } }
+        listenerJobs += scope.launch { repository.notifications.collect { alerts -> commit(StoreMutation.Hydrate { it.copy(notifications = alerts) }) } }
+        listenerJobs += scope.launch { repository.vaultMedia.collect { media -> commit(StoreMutation.Hydrate { it.copy(vaultMedia = media) }) } }
+        listenerJobs += scope.launch { repository.kinkChecklist.collect { checklist -> commit(StoreMutation.Hydrate { it.copy(kinkChecklist = checklist) }) } }
+        listenerJobs += scope.launch { repository.timedChallenges.collect { challenges -> commit(StoreMutation.Hydrate { it.copy(timedChallenges = challenges) }) } }
+        listenerJobs += scope.launch { repository.devotionRewards.collect { rewards -> commit(StoreMutation.Hydrate { it.copy(devotionRewards = rewards) }) } }
+        listenerJobs += scope.launch { repository.ritualEvents.collect { rituals -> commit(StoreMutation.Hydrate { it.copy(ritualEvents = rituals) }) } }
+        listenerJobs += scope.launch { repository.customPlayItems.collect { custom -> commit(StoreMutation.Hydrate { it.copy(customPlayItems = custom) }) } }
+        listenerJobs += scope.launch { repository.moodLogs.collect { logs -> commit(StoreMutation.Hydrate { it.copy(moodLogs = logs) }) } }
+    }
+
+    fun cancelListeners() {
+        listenerJobs.forEach { it.cancel() }
+        listenerJobs.clear()
     }
 
     private fun commit(mutation: StoreMutation) {
@@ -102,33 +140,6 @@ class HappyPlaceReduxStore(
 
     fun dispatch(action: AppAction) {
         when (action) {
-            AppAction.ResolveInitialDestination -> scope.launch {
-                val gate = repository.gateState.first()
-                val nextScreen = when {
-                    !gate.onboardingCompleted -> AppScreen.ONBOARDING
-                    !gate.agreementSigned -> AppScreen.AGREEMENT
-                    !gate.isLoggedIn -> AppScreen.LOGIN
-                    gate.isMasterAdmin -> AppScreen.MASTER_DASHBOARD
-                    else -> AppScreen.MAIN_TABS
-                }
-                commit(StoreMutation.SetScreen(nextScreen, "RESOLVE_DESTINATION"))
-                if ((nextScreen == AppScreen.MAIN_TABS || nextScreen == AppScreen.MASTER_DASHBOARD) && gate.pinEnabled) {
-                    commit(StoreMutation.SetPinLock(true))
-                }
-            }
-
-            AppAction.CompleteOnboarding -> scope.launch {
-                repository.completeOnboarding()
-                val gate = repository.gateState.first()
-                val nextScreen = when {
-                    !gate.agreementSigned -> AppScreen.AGREEMENT
-                    !gate.isLoggedIn -> AppScreen.LOGIN
-                    gate.isMasterAdmin -> AppScreen.MASTER_DASHBOARD
-                    else -> AppScreen.MAIN_TABS
-                }
-                commit(StoreMutation.SetScreen(nextScreen, "COMPLETE_ONBOARDING"))
-            }
-
             is AppAction.NavigateTo -> {
                 commit(StoreMutation.UpdateAuth({ AuthUiState() }, "CLEAR_AUTH_ON_NAV"))
                 commit(StoreMutation.SetScreen(action.screen, "NAVIGATE_${action.screen.name}"))
@@ -137,190 +148,44 @@ class HappyPlaceReduxStore(
             is AppAction.SelectTab -> commit(StoreMutation.SetTab(action.tab))
             AppAction.OpenAftercareMode -> commit(StoreMutation.SetScreen(AppScreen.AFTERCARE, "OPEN_AFTERCARE"))
             AppAction.CloseAftercareMode -> commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "CLOSE_AFTERCARE"))
-
-            is AppAction.SubmitAndDownloadAgreement -> scope.launch {
-                commit(StoreMutation.UpdatePdf { it.copy(isGenerating = true, errorMessage = null) })
-                val now = System.currentTimeMillis()
-                val totalPoints = action.strokes.sumOf { it.size }
-                val sigSummary = "pts=$totalPoints;strokes=${action.strokes.size}"
-                val digest = repository.crypto.sha256Hex("${action.initials}|$sigSummary|$now")
-
-                val pdfResult = AgreementPdfHelper.generateAndSaveSignedAgreementPdf(
-                    context = action.context,
-                    initials = action.initials,
-                    signatureHash = digest,
-                    signedAtMillis = now,
-                    strokes = action.strokes,
-                    padWidth = action.padWidth,
-                    padHeight = action.padHeight
-                )
-                val savedPdf = pdfResult.getOrNull()
-                val pdfPath = savedPdf?.displayPath ?: ""
-                repository.signAgreement(action.initials, sigSummary, pdfPath)
-
-                commit(StoreMutation.UpdatePdf { it.copy(isGenerating = false, downloadedPdf = savedPdf, errorMessage = null) })
-                commit(
-                    StoreMutation.UpdateAuth(
-                        {
-                            AuthUiState(
-                                infoMessage = if (pdfPath.isNotBlank()) {
-                                    "Agreement signed and saved to your phone ($pdfPath)."
-                                } else {
-                                    "Agreement signed. Please sign in or create your account."
-                                }
-                            )
-                        },
-                        "AGREEMENT_SIGNED_AND_DOWNLOADED"
-                    )
-                )
-                commit(StoreMutation.SetScreen(AppScreen.LOGIN, "AGREEMENT_TO_LOGIN"))
-            }
-
-            is AppAction.SignUpWithEmail -> scope.launch {
-                commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = true, errorMessage = null, infoMessage = null) }, "SIGNUP_EMAIL_PENDING"))
-                delay(280)
-                repository.registerWithEmail(action.email, action.password)
-                    .onSuccess { isMaster ->
-                        commit(StoreMutation.UpdateAuth({ AuthUiState() }, "SIGNUP_EMAIL_SUCCESS"))
-                        if (isMaster) {
-                            commit(StoreMutation.SetScreen(AppScreen.MASTER_DASHBOARD, "ENTER_MASTER_ADMIN"))
-                            commit(StoreMutation.SetStatusBanner("Welcome back, Master Super Admin."))
-                        } else {
-                            commit(StoreMutation.SetTab(MainTab.DASHBOARD))
-                            commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "ENTER_SANCTUARY"))
-                            commit(StoreMutation.SetStatusBanner("Welcome! Submit your 18+ KYC for Master's approval on Profile."))
-                        }
-                    }
-                    .onFailure { err ->
-                        commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = false, errorMessage = err.message ?: "Sign up failed.") }, "SIGNUP_EMAIL_ERROR"))
-                    }
-            }
-
-            is AppAction.ContinueWithGoogle -> scope.launch {
-                commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = true, errorMessage = null, infoMessage = null) }, "GOOGLE_AUTH_PENDING"))
-                delay(280)
-                repository.authenticateWithGoogle(action.googleEmail, action.displayName)
-                    .onSuccess { isMaster ->
-                        commit(StoreMutation.UpdateAuth({ AuthUiState() }, "GOOGLE_AUTH_SUCCESS"))
-                        if (isMaster) {
-                            commit(StoreMutation.SetScreen(AppScreen.MASTER_DASHBOARD, "ENTER_MASTER_ADMIN_GOOGLE"))
-                            commit(StoreMutation.SetStatusBanner("Signed in as Master Super Admin."))
-                        } else {
-                            commit(StoreMutation.SetTab(MainTab.DASHBOARD))
-                            commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "ENTER_SANCTUARY_GOOGLE"))
-                            commit(StoreMutation.SetStatusBanner("Welcome, ${action.displayName}!"))
-                        }
-                    }
-                    .onFailure { err ->
-                        commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = false, errorMessage = err.message ?: "Google sign-in failed.") }, "GOOGLE_AUTH_ERROR"))
-                    }
-            }
-
-            is AppAction.LoginWithEmail -> scope.launch {
-                commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = true, errorMessage = null, infoMessage = null) }, "LOGIN_PENDING"))
-                delay(260)
-                repository.loginWithCredentials(action.emailOrHandle, action.password)
-                    .onSuccess { isMaster ->
-                        commit(StoreMutation.UpdateAuth({ AuthUiState() }, "LOGIN_SUCCESS"))
-                        commit(StoreMutation.SetPinLock(false))
-                        if (isMaster) {
-                            commit(StoreMutation.SetScreen(AppScreen.MASTER_DASHBOARD, "LOGIN_MASTER_ADMIN"))
-                            commit(StoreMutation.SetStatusBanner("Welcome, Master Super Admin (${HappyPlaceRepository.MASTER_ADMIN_EMAIL})."))
-                        } else {
-                            commit(StoreMutation.SetTab(MainTab.DASHBOARD))
-                            commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "LOGIN_TO_HOME"))
-                        }
-                    }
-                    .onFailure { err ->
-                        commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = false, errorMessage = err.message ?: "Sign in failed.") }, "LOGIN_ERROR"))
-                    }
-            }
-
-            is AppAction.RequestPasswordReset -> scope.launch {
-                commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = true, errorMessage = null, infoMessage = null) }, "RESET_CODE_PENDING"))
-                delay(250)
-                repository.verifyAccountForReset(action.emailOrHandle)
-                    .onSuccess { resolvedEmail ->
-                        val code = (100000..999999).random().toString()
-                        commit(
-                            StoreMutation.UpdateAuth(
-                                {
-                                    it.copy(
-                                        isSubmitting = false,
-                                        pendingResetEmail = resolvedEmail,
-                                        simulatedResetCode = code,
-                                        infoMessage = "Your recovery code for $resolvedEmail is: $code"
-                                    )
-                                },
-                                "RESET_CODE_SENT"
-                            )
-                        )
-                    }
-                    .onFailure { err ->
-                        commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = false, errorMessage = err.message ?: "Account lookup failed.") }, "RESET_CODE_ERROR"))
-                    }
-            }
-
-            is AppAction.CompletePasswordReset -> scope.launch {
-                val expectedCode = _state.value.authUiState.simulatedResetCode
-                if (expectedCode == null || action.enteredCode.trim() != expectedCode) {
-                    commit(StoreMutation.UpdateAuth({ it.copy(errorMessage = "That code doesn't match. Please check the code shown above.") }, "RESET_CODE_MISMATCH"))
-                    return@launch
-                }
-                commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = true, errorMessage = null) }, "RESET_SUBMIT"))
-                delay(250)
-                repository.resetPassword(action.newPassword)
-                    .onSuccess {
-                        commit(StoreMutation.UpdateAuth({ AuthUiState(infoMessage = "Password updated! You can sign in now.") }, "RESET_SUCCESS"))
-                        commit(StoreMutation.SetScreen(AppScreen.LOGIN, "RESET_TO_LOGIN"))
-                    }
-                    .onFailure { err ->
-                        commit(StoreMutation.UpdateAuth({ it.copy(isSubmitting = false, errorMessage = err.message ?: "Failed to reset password.") }, "RESET_ERROR"))
-                    }
-            }
-
-            AppAction.BiometricUnlockSuccess -> scope.launch {
-                repository.markBiometricEnrolled()
-                commit(StoreMutation.UpdateAuth({ AuthUiState() }, "BIOMETRIC_UNLOCK"))
-                commit(StoreMutation.SetPinLock(false))
-                commit(StoreMutation.SetTab(MainTab.DASHBOARD))
-                commit(StoreMutation.SetScreen(AppScreen.MAIN_TABS, "BIOMETRIC_TO_HOME"))
-            }
-
-            AppAction.Logout -> scope.launch {
-                repository.logoutSession()
-                commit(StoreMutation.SetDecoyVisible(false))
-                commit(StoreMutation.SetPinLock(false))
-                commit(StoreMutation.SetActiveChat(null, AppScreen.LOGIN))
-                commit(StoreMutation.UpdateAuth({ AuthUiState(infoMessage = "You have been signed out.") }, "LOGOUT"))
-            }
-
-            AppAction.ClearAuthMessages -> commit(StoreMutation.UpdateAuth({ it.copy(errorMessage = null, infoMessage = null) }, "CLEAR_AUTH_MSG"))
+            AppAction.ClearAuthMessages -> commit(StoreMutation.UpdateAuth({ AuthUiState() }, "CLEAR_AUTH_MSG"))
 
             // --- Master Super Admin Handlers ---
             is AppAction.AdminApproveKyc -> scope.launch {
                 repository.adminApproveKyc(action.memberId)
-                commit(StoreMutation.SetStatusBanner("18+ KYC approved."))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("18+ KYC approved.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.AdminRejectKyc -> scope.launch {
                 repository.adminRejectKyc(action.memberId, action.reason)
-                commit(StoreMutation.SetStatusBanner("KYC rejected and member notified."))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("KYC rejected and member notified.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.AdminSetMemberStatus -> scope.launch {
                 repository.adminSetMemberStatus(action.memberId, action.status)
-                commit(StoreMutation.SetStatusBanner("Member status updated to ${action.status.label}."))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Member status updated to ${action.status.label}.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.AdminAdjustMemberPoints -> scope.launch {
                 repository.adminAdjustMemberPoints(action.memberId, action.delta, action.note)
-                val sign = if (action.delta >= 0) "+${action.delta}" else "${action.delta}"
-                commit(StoreMutation.SetStatusBanner("Updated member Devotion Points ($sign pts)."))
+                    .onSuccess {
+                        val sign = if (action.delta >= 0) "+${action.delta}" else "${action.delta}"
+                        commit(StoreMutation.SetStatusBanner("Updated member Devotion Points ($sign pts)."))
+                    }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.AdminAssignTask -> scope.launch {
-                repository.adminAssignTask(action.memberId, action.title, action.instructions, action.durationSeconds, action.pointsReward)
+                repository.adminAssignTask(
+                    action.memberId,
+                    action.title,
+                    action.instructions,
+                    action.durationSeconds,
+                    action.pointsReward
+                )
                     .onSuccess { commit(StoreMutation.SetStatusBanner("Assignment sent to submissive.")) }
                     .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
@@ -341,17 +206,20 @@ class HappyPlaceReduxStore(
 
             is AppAction.AdminApproveTaskProof -> scope.launch {
                 repository.adminApproveTaskProof(action.challengeId)
-                commit(StoreMutation.SetStatusBanner("Task proof approved (+15 bonus pts awarded)."))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Task proof approved (+15 bonus pts awarded).")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.AdminApproveDirectiveProof -> scope.launch {
                 repository.adminApproveDirectiveProof(action.directiveId)
-                commit(StoreMutation.SetStatusBanner("Protocol proof approved (+15 bonus pts awarded)."))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Protocol proof approved (+15 bonus pts awarded).")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.AdminPickOutfit -> scope.launch {
                 repository.adminPickOutfit(action.mediaId)
-                commit(StoreMutation.SetStatusBanner("Marked as Master's Outfit Pick for Tonight!"))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Marked as Master's Outfit Pick for Tonight!")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             // --- Submissive KYC & Profile ---
@@ -373,22 +241,24 @@ class HappyPlaceReduxStore(
                     visibility = action.visibility,
                     biometricLocked = action.biometricLocked
                 )
-                commit(StoreMutation.SetStatusBanner("Your profile has been updated."))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Your profile has been updated.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
             is AppAction.UpdateVisibility -> scope.launch {
                 repository.updateVisibility(action.visibility)
-                commit(StoreMutation.SetStatusBanner("Privacy updated to ${action.visibility.label}."))
+                    .onSuccess { commit(StoreMutation.SetStatusBanner("Privacy updated to ${action.visibility.label}.")) }
+                    .onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
-            AppAction.OpenMasterChat -> scope.launch {
-                val check = repository.requireMasterChatReady()
-                if (check.isSuccess) {
+            AppAction.OpenMasterChat -> {
+                val readiness = _state.value.masterReadiness
+                if (readiness.isReady) {
                     commit(
                         StoreMutation.SetActiveChat(
                             target = ActiveChatTarget(
-                                threadId = HappyPlaceRepository.MASTER_THREAD_ID,
-                                title = HappyPlaceRepository.MASTER_THREAD_TITLE,
+                                threadId = repository.currentMasterThreadId(),
+                                title = FirestoreHappyPlaceRepository.MASTER_THREAD_TITLE,
                                 isGroup = false,
                                 isMasterSender = false
                             ),
@@ -396,12 +266,12 @@ class HappyPlaceReduxStore(
                         )
                     )
                 } else {
-                    commit(StoreMutation.SetStatusBanner(check.exceptionOrNull()?.message ?: "Complete your checklist first."))
+                    commit(StoreMutation.SetStatusBanner(readiness.missingSummary()))
                 }
             }
 
             AppAction.CloseEncryptedChat -> {
-                val returnScreen = if (_state.value.gateState.isMasterAdmin) AppScreen.MASTER_DASHBOARD else AppScreen.MAIN_TABS
+                val returnScreen = if (isMasterSession) AppScreen.MASTER_DASHBOARD else AppScreen.MAIN_TABS
                 commit(StoreMutation.SetActiveChat(null, returnScreen))
             }
 
@@ -488,9 +358,7 @@ class HappyPlaceReduxStore(
                 }.onFailure { commit(StoreMutation.SetStatusBanner(it.message)) }
             }
 
-            is AppAction.DeleteCustomPlayItem -> scope.launch {
-                repository.deleteCustomPlayItem(action.id)
-            }
+            is AppAction.DeleteCustomPlayItem -> scope.launch { repository.deleteCustomPlayItem(action.id) }
 
             is AppAction.CompleteDareWheel -> scope.launch {
                 val total = repository.completeDareWheel(action.dareTitle, action.pointsReward)
@@ -608,7 +476,7 @@ class HappyPlaceReduxStore(
             }
 
             is AppAction.VerifyPrivacyPin -> scope.launch {
-                val ok = repository.verifyPrivacyPin(action.enteredPin)
+                val ok = repository.verifyPrivacyPin(action.enteredPin, _state.value.gateState.pinHash)
                 if (ok) commit(StoreMutation.SetPinLock(false, null))
                 else commit(StoreMutation.SetPinLock(true, "Incorrect PIN. Please try again."))
             }

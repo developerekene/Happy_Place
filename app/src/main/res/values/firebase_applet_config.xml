@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Points to the standard Firestore database in your Firebase project (happyplace-f6f93). -->
+    <!-- Change to a custom database ID here if you create a named Firestore database later. -->
+    <string name="firestore_database_id" translatable="false">(default)</string>
+</resources>

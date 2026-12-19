@@ -17,30 +17,10 @@ import com.devekene.happyplace.ui.navigation.MainTab
 
 sealed interface AppAction {
     // Navigation & Flow
-    data object ResolveInitialDestination : AppAction
-    data object CompleteOnboarding : AppAction
     data class NavigateTo(val screen: AppScreen) : AppAction
     data class SelectTab(val tab: MainTab) : AppAction
     data object OpenAftercareMode : AppAction
     data object CloseAftercareMode : AppAction
-
-    // Disclosure Agreement
-    data class SubmitAndDownloadAgreement(
-        val context: Context,
-        val initials: String,
-        val strokes: List<List<Pair<Float, Float>>>,
-        val padWidth: Float,
-        val padHeight: Float
-    ) : AppAction
-
-    // Auth (Submissive + Master Super Admin domdaddye@gmail.com)
-    data class SignUpWithEmail(val email: String, val password: String) : AppAction
-    data class ContinueWithGoogle(val googleEmail: String, val displayName: String) : AppAction
-    data class LoginWithEmail(val emailOrHandle: String, val password: String) : AppAction
-    data class RequestPasswordReset(val emailOrHandle: String) : AppAction
-    data class CompletePasswordReset(val enteredCode: String, val newPassword: String) : AppAction
-    data object BiometricUnlockSuccess : AppAction
-    data object Logout : AppAction
     data object ClearAuthMessages : AppAction
 
     // Master Super Admin Actions (domdaddye@gmail.com)
@@ -142,7 +122,7 @@ sealed interface AppAction {
     ) : AppAction
 
     data class AddCustomPlayItem(
-        val itemType: String, // "DARE" or "CONSEQUENCE"
+        val itemType: String,
         val title: String,
         val instructions: String,
         val linkedKinkName: String,

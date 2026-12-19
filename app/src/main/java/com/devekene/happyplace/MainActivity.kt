@@ -20,46 +20,64 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.devekene.happyplace.data.local.AgreementPdfHelper
+import com.devekene.happyplace.data.local.AppGateState
+import com.devekene.happyplace.data.local.MemberAccountStatus
+import com.devekene.happyplace.data.local.PreferencesManager
 import com.devekene.happyplace.data.local.SafewordLevel
 import com.devekene.happyplace.security.BiometricAuthHelper
 import com.devekene.happyplace.security.BiometricAvailability
+import com.devekene.happyplace.security.CryptoManager
 import com.devekene.happyplace.security.DeviceEffectsHelper
+import com.devekene.happyplace.security.GoogleAuthHelper
+import com.devekene.happyplace.security.GoogleAuthHelper.authStateFlow
+import com.devekene.happyplace.store.AgreementPdfUiState
 import com.devekene.happyplace.store.AppAction
 import com.devekene.happyplace.ui.navigation.AppScreen
 import com.devekene.happyplace.ui.navigation.HappyPlaceViewModel
+import com.devekene.happyplace.ui.screens.AccountRestrictedScreen
 import com.devekene.happyplace.ui.screens.AftercareScreen
 import com.devekene.happyplace.ui.screens.AgreementScreen
 import com.devekene.happyplace.ui.screens.DecoyNotesOverlay
 import com.devekene.happyplace.ui.screens.EncryptedChatScreen
-import com.devekene.happyplace.ui.screens.ForgotPasswordScreen
-import com.devekene.happyplace.ui.screens.LoginScreen
+import com.devekene.happyplace.ui.screens.GoogleAuthScreen
 import com.devekene.happyplace.ui.screens.MainTabsScreen
 import com.devekene.happyplace.ui.screens.MasterAdminDashboardScreen
 import com.devekene.happyplace.ui.screens.OnboardingScreen
 import com.devekene.happyplace.ui.screens.PinUnlockOverlay
-import com.devekene.happyplace.ui.screens.SignUpScreen
 import com.devekene.happyplace.ui.screens.SplashScreen
 import com.devekene.happyplace.ui.theme.BloodRedPrimary
 import com.devekene.happyplace.ui.theme.HappyPlaceTheme
 import com.devekene.happyplace.ui.theme.PureWhite
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (FirebaseApp.getApps(applicationContext).isEmpty()) {
+            FirebaseApp.initializeApp(applicationContext)
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -68,116 +86,109 @@ class MainActivity : FragmentActivity() {
             HappyPlaceTheme {
                 val context = LocalContext.current
                 val activity = this@MainActivity
-                val viewModel: HappyPlaceViewModel = viewModel(
-                    factory = HappyPlaceViewModel.Factory(context)
-                )
-                val appState by viewModel.state.collectAsStateWithLifecycle()
-                val lifecycleOwner = LocalLifecycleOwner.current
-                var isAppBackgrounded by remember { mutableStateOf(false) }
-                var backgroundedAtMillis by remember { mutableLongStateOf(0L) }
+                val appScope = rememberCoroutineScope()
+                val prefsManager = remember(context) { PreferencesManager(context.applicationContext) }
+                val crypto = remember { CryptoManager() }
+                val credentialManager = remember(context) { CredentialManager.create(context) }
 
-                val biometricAvailability = remember { BiometricAuthHelper.checkAvailability(context) }
-                val biometricReady = biometricAvailability == BiometricAvailability.BIOMETRIC_READY ||
-                    biometricAvailability == BiometricAvailability.DEVICE_CREDENTIAL_READY
+                // Auth-gated root: Firestore listeners are ONLY created when firebaseUser != null
+                val firebaseUser by remember { Firebase.auth.authStateFlow() }
+                    .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+                val localGate by prefsManager.gateState
+                    .collectAsStateWithLifecycle(initialValue = AppGateState())
 
-                DisposableEffect(lifecycleOwner, appState.gateState.autoLockMinutes, appState.gateState.pinEnabled, appState.gateState.isLoggedIn) {
-                    val observer = LifecycleEventObserver { _, event ->
-                        when (event) {
-                            Lifecycle.Event.ON_PAUSE,
-                            Lifecycle.Event.ON_STOP -> {
-                                isAppBackgrounded = true
-                                backgroundedAtMillis = System.currentTimeMillis()
+                var splashCompleted by remember { mutableStateOf(false) }
+                var pdfUiState by remember { mutableStateOf(AgreementPdfUiState()) }
+                var authInfoBanner by remember { mutableStateOf<String?>(null) }
+                var suppressAutoSignIn by remember { mutableStateOf(false) }
+
+                when {
+                    !splashCompleted -> {
+                        SplashScreen(
+                            onFinished = { splashCompleted = true }
+                        )
+                    }
+
+                    !localGate.onboardingCompleted -> {
+                        OnboardingScreen(
+                            onComplete = {
+                                appScope.launch { prefsManager.saveOnboardingCompleted() }
                             }
-                            Lifecycle.Event.ON_RESUME -> {
-                                isAppBackgrounded = false
-                                val lockMins = appState.gateState.autoLockMinutes
-                                if (backgroundedAtMillis > 0L &&
-                                    lockMins > 0 &&
-                                    appState.gateState.pinEnabled &&
-                                    appState.gateState.isLoggedIn
-                                ) {
-                                    val elapsedMillis = System.currentTimeMillis() - backgroundedAtMillis
-                                    if (elapsedMillis >= lockMins * 60_000L) {
-                                        viewModel.dispatch(AppAction.LockWithPin)
+                        )
+                    }
+
+                    !localGate.agreementSigned -> {
+                        AgreementScreen(
+                            pdfUiState = pdfUiState,
+                            onSignAndContinue = { initials, strokes, padW, padH ->
+                                appScope.launch {
+                                    pdfUiState = pdfUiState.copy(isGenerating = true, errorMessage = null)
+                                    val now = System.currentTimeMillis()
+                                    val totalPoints = strokes.sumOf { it.size }
+                                    val sigSummary = "pts=$totalPoints;strokes=${strokes.size}"
+                                    val digest = crypto.sha256Hex("$initials|$sigSummary|$now")
+
+                                    val pdfResult = AgreementPdfHelper.generateAndSaveSignedAgreementPdf(
+                                        context = context,
+                                        initials = initials,
+                                        signatureHash = digest,
+                                        signedAtMillis = now,
+                                        strokes = strokes,
+                                        padWidth = padW,
+                                        padHeight = padH
+                                    )
+                                    val savedPdf = pdfResult.getOrNull()
+                                    val pdfPath = savedPdf?.displayPath ?: ""
+                                    prefsManager.saveAgreementSigned(
+                                        initials = initials.trim().uppercase(),
+                                        signatureHash = digest,
+                                        timestamp = now,
+                                        pdfPath = pdfPath
+                                    )
+                                    pdfUiState = AgreementPdfUiState(
+                                        isGenerating = false,
+                                        downloadedPdf = savedPdf,
+                                        errorMessage = null
+                                    )
+                                    authInfoBanner = if (pdfPath.isNotBlank()) {
+                                        "Agreement signed and saved to your phone ($pdfPath)."
+                                    } else {
+                                        "Agreement signed. Sign in with Google to enter your sanctuary."
                                     }
                                 }
-                                backgroundedAtMillis = 0L
-                            }
-                            else -> Unit
-                        }
-                    }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-                }
-
-                // Shake-to-Hide & Flip Face-Down Instant Panic Sensor
-                DisposableEffect(appState.gateState.shakeToHideEnabled, appState.gateState.isLoggedIn) {
-                    val unregister = if (appState.gateState.shakeToHideEnabled && appState.gateState.isLoggedIn) {
-                        DeviceEffectsHelper.registerPanicMotionListener(context) {
-                            viewModel.dispatch(AppAction.SetDecoyVisible(true))
-                        }
-                    } else {
-                        null
-                    }
-                    onDispose { unregister?.invoke() }
-                }
-
-                Box(modifier = Modifier.fillMaxSize()) {
-                    HappyPlaceApp(viewModel = viewModel)
-
-                    // 4-Digit Privacy PIN / Biometric Auto-Lock Overlay
-                    if (appState.isPinLocked && appState.gateState.pinEnabled) {
-                        PinUnlockOverlay(
-                            pinError = appState.pinError,
-                            biometricAvailable = biometricReady,
-                            onSubmitPin = { pin -> viewModel.dispatch(AppAction.VerifyPrivacyPin(pin)) },
-                            onUseBiometric = {
-                                BiometricAuthHelper.authenticate(
-                                    activity = activity,
-                                    title = "Unlock Happy Place",
-                                    subtitle = "Verify your identity to continue",
-                                    description = "Use biometrics or enter your 4-digit Privacy PIN.",
-                                    allowDeviceCredentialFallback = true,
-                                    onSuccess = { viewModel.dispatch(AppAction.UnlockPinViaBiometric) },
-                                    onError = {}
-                                )
                             }
                         )
                     }
 
-                    // Instant Quick-Hide Innocent Decoy Screen
-                    if (appState.isDecoyVisible) {
-                        DecoyNotesOverlay(
-                            coverTitle = appState.gateState.discreetCoverTitle,
-                            onExitDecoy = { viewModel.dispatch(AppAction.SetDecoyVisible(false)) }
+                    firebaseUser == null -> {
+                        GoogleAuthScreen(
+                            infoMessage = authInfoBanner,
+                            autoSignInEnabled = !suppressAutoSignIn,
+                            onSignedIn = {
+                                suppressAutoSignIn = false
+                                authInfoBanner = null
+                            }
                         )
                     }
 
-                    // Background Privacy Cover (respects Discreet Mode label)
-                    if (appState.gateState.screenshotProtectionEnabled && isAppBackgrounded) {
-                        val discreet = appState.gateState.discreetModeEnabled
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(PureWhite),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (discreet) Icons.Filled.NoteAlt else Icons.Filled.Lock,
-                                    contentDescription = "Privacy cover",
-                                    tint = if (discreet) androidx.compose.ui.graphics.Color(0xFF455A64) else BloodRedPrimary,
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                Text(
-                                    text = if (discreet) appState.gateState.discreetCoverTitle else "Happy Place",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (discreet) androidx.compose.ui.graphics.Color(0xFF455A64) else BloodRedPrimary
-                                )
-                            }
+                    else -> {
+                        val signedInUser = firebaseUser!!
+                        key(signedInUser.uid) {
+                            AuthenticatedSanctuaryHost(
+                                activity = activity,
+                                firebaseUser = signedInUser,
+                                onSignOut = { viewModel ->
+                                    suppressAutoSignIn = true
+                                    authInfoBanner = "You have been signed out."
+                                    GoogleAuthHelper.signOutGoogle(
+                                        credentialManager = credentialManager,
+                                        scope = appScope,
+                                        onBeforeAuthSignOut = {
+                                            viewModel.prepareForSignOut()
+                                        }
+                                    )
+                                }
+                            )
                         }
                     }
                 }
@@ -187,91 +198,146 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
+private fun AuthenticatedSanctuaryHost(
+    activity: FragmentActivity,
+    firebaseUser: FirebaseUser,
+    onSignOut: (HappyPlaceViewModel) -> Unit
+) {
     val context = LocalContext.current
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val viewModel: HappyPlaceViewModel = viewModel(
+        key = firebaseUser.uid,
+        factory = HappyPlaceViewModel.Factory(context, firebaseUser)
+    )
+    val appState by viewModel.state.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppBackgrounded by remember { mutableStateOf(false) }
+    var backgroundedAtMillis by remember { mutableLongStateOf(0L) }
 
-    when (state.currentScreen) {
-        AppScreen.SPLASH -> {
-            SplashScreen(
-                onFinished = { viewModel.dispatch(AppAction.ResolveInitialDestination) }
-            )
+    val biometricAvailability = remember { BiometricAuthHelper.checkAvailability(context) }
+    val biometricReady = biometricAvailability == BiometricAvailability.BIOMETRIC_READY ||
+        biometricAvailability == BiometricAvailability.DEVICE_CREDENTIAL_READY
+
+    DisposableEffect(lifecycleOwner, appState.gateState.autoLockMinutes, appState.gateState.pinEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> {
+                    isAppBackgrounded = true
+                    backgroundedAtMillis = System.currentTimeMillis()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    isAppBackgrounded = false
+                    val lockMins = appState.gateState.autoLockMinutes
+                    if (backgroundedAtMillis > 0L && lockMins > 0 && appState.gateState.pinEnabled) {
+                        val elapsedMillis = System.currentTimeMillis() - backgroundedAtMillis
+                        if (elapsedMillis >= lockMins * 60_000L) {
+                            viewModel.dispatch(AppAction.LockWithPin)
+                        }
+                    }
+                    backgroundedAtMillis = 0L
+                }
+                else -> Unit
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
-        AppScreen.ONBOARDING -> {
-            OnboardingScreen(
-                onComplete = { viewModel.dispatch(AppAction.CompleteOnboarding) }
-            )
+    // Shake-to-Hide & Flip Face-Down Instant Panic Sensor
+    DisposableEffect(appState.gateState.shakeToHideEnabled) {
+        val unregister = if (appState.gateState.shakeToHideEnabled) {
+            DeviceEffectsHelper.registerPanicMotionListener(context) {
+                viewModel.dispatch(AppAction.SetDecoyVisible(true))
+            }
+        } else {
+            null
         }
+        onDispose { unregister?.invoke() }
+    }
 
-        AppScreen.AGREEMENT -> {
-            AgreementScreen(
-                pdfUiState = state.pdfUiState,
-                onSignAndContinue = { initials, strokes, padW, padH ->
-                    viewModel.dispatch(
-                        AppAction.SubmitAndDownloadAgreement(
-                            context = context,
-                            initials = initials,
-                            strokes = strokes,
-                            padWidth = padW,
-                            padHeight = padH
-                        )
+    Box(modifier = Modifier.fillMaxSize()) {
+        AuthenticatedHappyPlaceApp(
+            viewModel = viewModel,
+            firebaseUser = firebaseUser,
+            onSignOut = { onSignOut(viewModel) }
+        )
+
+        // 4-Digit Privacy PIN / Biometric Auto-Lock Overlay
+        if (appState.isPinLocked && appState.gateState.pinEnabled) {
+            PinUnlockOverlay(
+                pinError = appState.pinError,
+                biometricAvailable = biometricReady,
+                onSubmitPin = { pin -> viewModel.dispatch(AppAction.VerifyPrivacyPin(pin)) },
+                onUseBiometric = {
+                    BiometricAuthHelper.authenticate(
+                        activity = activity,
+                        title = "Unlock Happy Place",
+                        subtitle = "Verify your identity to continue",
+                        description = "Use biometrics or enter your 4-digit Privacy PIN.",
+                        allowDeviceCredentialFallback = true,
+                        onSuccess = { viewModel.dispatch(AppAction.UnlockPinViaBiometric) },
+                        onError = {}
                     )
                 }
             )
         }
 
-        AppScreen.LOGIN -> {
-            LoginScreen(
-                gateState = state.gateState,
-                userProfile = state.userProfile,
-                authUiState = state.authUiState,
-                keyFingerprint = state.keyFingerprint,
-                onLoginSubmit = { emailOrHandle, password ->
-                    viewModel.dispatch(AppAction.LoginWithEmail(emailOrHandle, password))
-                },
-                onGoogleAuth = { googleEmail, displayName ->
-                    viewModel.dispatch(AppAction.ContinueWithGoogle(googleEmail, displayName))
-                },
-                onBiometricUnlock = {
-                    viewModel.dispatch(AppAction.BiometricUnlockSuccess)
-                },
-                onNavigateToSignUp = {
-                    viewModel.dispatch(AppAction.NavigateTo(AppScreen.SIGN_UP))
-                },
-                onNavigateToForgotPassword = {
-                    viewModel.dispatch(AppAction.NavigateTo(AppScreen.FORGOT_PASSWORD))
-                }
+        // Instant Quick-Hide Innocent Decoy Screen
+        if (appState.isDecoyVisible) {
+            DecoyNotesOverlay(
+                coverTitle = appState.gateState.discreetCoverTitle,
+                onExitDecoy = { viewModel.dispatch(AppAction.SetDecoyVisible(false)) }
             )
         }
 
-        AppScreen.SIGN_UP -> {
-            SignUpScreen(
-                authUiState = state.authUiState,
-                onEmailSignUp = { email, password ->
-                    viewModel.dispatch(AppAction.SignUpWithEmail(email, password))
-                },
-                onGoogleAuth = { googleEmail, displayName ->
-                    viewModel.dispatch(AppAction.ContinueWithGoogle(googleEmail, displayName))
-                },
-                onNavigateToLogin = {
-                    viewModel.dispatch(AppAction.NavigateTo(AppScreen.LOGIN))
+        // Background Privacy Cover (respects Discreet Mode label)
+        if (appState.gateState.screenshotProtectionEnabled && isAppBackgrounded) {
+            val discreet = appState.gateState.discreetModeEnabled
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(PureWhite),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = if (discreet) Icons.Filled.NoteAlt else Icons.Filled.Lock,
+                        contentDescription = "Privacy cover",
+                        tint = if (discreet) androidx.compose.ui.graphics.Color(0xFF455A64) else BloodRedPrimary,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = if (discreet) appState.gateState.discreetCoverTitle else "Happy Place",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (discreet) androidx.compose.ui.graphics.Color(0xFF455A64) else BloodRedPrimary
+                    )
                 }
-            )
+            }
         }
+    }
+}
 
-        AppScreen.FORGOT_PASSWORD -> {
-            ForgotPasswordScreen(
-                authUiState = state.authUiState,
-                onRequestResetCode = { identifier ->
-                    viewModel.dispatch(AppAction.RequestPasswordReset(identifier))
-                },
-                onCompletePasswordReset = { code, newPassword ->
-                    viewModel.dispatch(AppAction.CompletePasswordReset(code, newPassword))
-                },
-                onNavigateToLogin = {
-                    viewModel.dispatch(AppAction.NavigateTo(AppScreen.LOGIN))
-                }
+@Composable
+private fun AuthenticatedHappyPlaceApp(
+    viewModel: HappyPlaceViewModel,
+    firebaseUser: FirebaseUser,
+    onSignOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    when (state.currentScreen) {
+        AppScreen.ACCOUNT_RESTRICTED -> {
+            val status = runCatching {
+                MemberAccountStatus.valueOf(state.gateState.localAccountStatus)
+            }.getOrDefault(MemberAccountStatus.SUSPENDED)
+            AccountRestrictedScreen(
+                status = status,
+                email = firebaseUser.email ?: state.gateState.registeredEmail,
+                onSignOut = onSignOut
             )
         }
 
@@ -327,11 +393,86 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                     )
                 },
                 onQuickHide = { viewModel.dispatch(AppAction.SetDecoyVisible(true)) },
-                onSignOut = { viewModel.dispatch(AppAction.Logout) }
+                onSignOut = onSignOut
             )
         }
 
-        AppScreen.MAIN_TABS -> {
+        AppScreen.ENCRYPTED_CHAT_THREAD -> {
+            val target = state.activeChatTarget
+            if (target == null) {
+                viewModel.dispatch(AppAction.CloseEncryptedChat)
+            } else {
+                val messages by viewModel.observeThreadMessages(target.threadId)
+                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                val currentSafeword = runCatching {
+                    SafewordLevel.valueOf(state.gateState.safewordLevel)
+                }.getOrDefault(SafewordLevel.GREEN)
+
+                EncryptedChatScreen(
+                    threadTitle = target.title,
+                    isGroup = target.isGroup,
+                    isMasterSender = target.isMasterSender,
+                    currentMood = state.gateState.currentMood,
+                    safewordLevel = currentSafeword,
+                    messages = messages,
+                    onSendMessage = { text ->
+                        viewModel.dispatch(
+                            AppAction.SendEncryptedMessage(
+                                threadId = target.threadId,
+                                threadTitle = target.title,
+                                text = text,
+                                isGroup = target.isGroup,
+                                asMaster = target.isMasterSender
+                            )
+                        )
+                    },
+                    onSendVoiceMessage = { audioPath, duration ->
+                        viewModel.dispatch(
+                            AppAction.SendVoiceMessage(
+                                threadId = target.threadId,
+                                threadTitle = target.title,
+                                audioPath = audioPath,
+                                durationSeconds = duration,
+                                asMaster = target.isMasterSender
+                            )
+                        )
+                    },
+                    onSendPhotoMessage = { photoUri, caption, isViewOnce, watermark ->
+                        viewModel.dispatch(
+                            AppAction.SendPhotoMessage(
+                                threadId = target.threadId,
+                                threadTitle = target.title,
+                                photoUri = photoUri,
+                                caption = caption,
+                                isViewOnce = isViewOnce,
+                                includeWatermark = watermark,
+                                asMaster = target.isMasterSender
+                            )
+                        )
+                    },
+                    onMarkMessageViewed = { msgId ->
+                        viewModel.dispatch(AppAction.MarkMessageViewed(msgId))
+                    },
+                    onSetSafeword = { level ->
+                        viewModel.dispatch(AppAction.SetSafewordLevel(level))
+                    },
+                    onQuickHide = {
+                        viewModel.dispatch(AppAction.SetDecoyVisible(true))
+                    },
+                    onBack = { viewModel.dispatch(AppAction.CloseEncryptedChat) }
+                )
+            }
+        }
+
+        AppScreen.AFTERCARE -> {
+            AftercareScreen(
+                hapticsEnabled = state.gateState.hapticsEnabled,
+                onSignalMaster = { viewModel.dispatch(AppAction.SignalNeedAftercare) },
+                onBack = { viewModel.dispatch(AppAction.CloseAftercareMode) }
+            )
+        }
+
+        else -> {
             MainTabsScreen(
                 selectedTab = state.selectedTab,
                 onSelectTab = { tab -> viewModel.dispatch(AppAction.SelectTab(tab)) },
@@ -476,82 +617,7 @@ fun HappyPlaceApp(viewModel: HappyPlaceViewModel) {
                 onMarkAllNotificationsRead = {
                     viewModel.dispatch(AppAction.MarkAllNotificationsRead)
                 },
-                onLockSanctuary = { viewModel.dispatch(AppAction.Logout) }
-            )
-        }
-
-        AppScreen.ENCRYPTED_CHAT_THREAD -> {
-            val target = state.activeChatTarget
-            if (target == null) {
-                viewModel.dispatch(AppAction.CloseEncryptedChat)
-            } else {
-                val messages by viewModel.observeThreadMessages(target.threadId)
-                    .collectAsStateWithLifecycle(initialValue = emptyList())
-                val currentSafeword = runCatching {
-                    SafewordLevel.valueOf(state.gateState.safewordLevel)
-                }.getOrDefault(SafewordLevel.GREEN)
-
-                EncryptedChatScreen(
-                    threadTitle = target.title,
-                    isGroup = target.isGroup,
-                    isMasterSender = target.isMasterSender,
-                    currentMood = state.gateState.currentMood,
-                    safewordLevel = currentSafeword,
-                    messages = messages,
-                    onSendMessage = { text ->
-                        viewModel.dispatch(
-                            AppAction.SendEncryptedMessage(
-                                threadId = target.threadId,
-                                threadTitle = target.title,
-                                text = text,
-                                isGroup = target.isGroup,
-                                asMaster = target.isMasterSender
-                            )
-                        )
-                    },
-                    onSendVoiceMessage = { audioPath, duration ->
-                        viewModel.dispatch(
-                            AppAction.SendVoiceMessage(
-                                threadId = target.threadId,
-                                threadTitle = target.title,
-                                audioPath = audioPath,
-                                durationSeconds = duration,
-                                asMaster = target.isMasterSender
-                            )
-                        )
-                    },
-                    onSendPhotoMessage = { photoUri, caption, isViewOnce, watermark ->
-                        viewModel.dispatch(
-                            AppAction.SendPhotoMessage(
-                                threadId = target.threadId,
-                                threadTitle = target.title,
-                                photoUri = photoUri,
-                                caption = caption,
-                                isViewOnce = isViewOnce,
-                                includeWatermark = watermark,
-                                asMaster = target.isMasterSender
-                            )
-                        )
-                    },
-                    onMarkMessageViewed = { msgId ->
-                        viewModel.dispatch(AppAction.MarkMessageViewed(msgId))
-                    },
-                    onSetSafeword = { level ->
-                        viewModel.dispatch(AppAction.SetSafewordLevel(level))
-                    },
-                    onQuickHide = {
-                        viewModel.dispatch(AppAction.SetDecoyVisible(true))
-                    },
-                    onBack = { viewModel.dispatch(AppAction.CloseEncryptedChat) }
-                )
-            }
-        }
-
-        AppScreen.AFTERCARE -> {
-            AftercareScreen(
-                hapticsEnabled = state.gateState.hapticsEnabled,
-                onSignalMaster = { viewModel.dispatch(AppAction.SignalNeedAftercare) },
-                onBack = { viewModel.dispatch(AppAction.CloseAftercareMode) }
+                onLockSanctuary = onSignOut
             )
         }
     }
